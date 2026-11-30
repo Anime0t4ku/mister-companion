@@ -2464,6 +2464,10 @@ class ToolsTab(QWidget):
         self.chd_start.setEnabled(True)
         QMessageBox.critical(self, "CHD Converter", message)
 
+    def _set_chd_extract_folder_mode(self):
+        self.main_window.config_data["chd_extract_folder_mode"] = self.chd_extract_folder_mode.currentData()
+        save_config(self.main_window.config_data)
+
     def _build_chd_extract(self):
         page, layout = self._tool_workspace_page("CHD Extractor")
         extract_tool_row = QHBoxLayout()
@@ -2511,6 +2515,18 @@ class ToolsTab(QWidget):
         browse.clicked.connect(self._chd_extract_browse_output)
         output_row.addWidget(browse)
         layout.addLayout(output_row)
+
+        folder_row = QHBoxLayout()
+        folder_row.addWidget(QLabel("Folder structure for new jobs:"))
+        self.chd_extract_folder_mode = QComboBox()
+        for label, value in (("No subfolders", "flat"), ("Folder per game", "game"), ("Preserve source folders", "source")):
+            self.chd_extract_folder_mode.addItem(label, value)
+        self.chd_extract_folder_mode.setCurrentIndex(max(0, self.chd_extract_folder_mode.findData(self.main_window.config_data.get("chd_extract_folder_mode", "flat"))))
+        self.chd_extract_folder_mode.setToolTip("Folder per game groups explicit (Disc 1), [Disc 1] and (Disk 1) tags. Preserve source folders uses the selected input folder as root; individual files keep their immediate parent folder. All files from each extraction are written together.")
+        self.chd_extract_folder_mode.currentIndexChanged.connect(self._set_chd_extract_folder_mode)
+        folder_row.addWidget(self.chd_extract_folder_mode)
+        folder_row.addStretch(1)
+        layout.addLayout(folder_row)
 
         self.chd_extract_remove_source = QCheckBox("Remove CHD after successful extraction")
         self.chd_extract_remove_source.setToolTip("Remove the source CHD only after all extracted files have been written successfully.")
@@ -2587,7 +2603,7 @@ class ToolsTab(QWidget):
             folder = QFileDialog.getExistingDirectory(self, "Select Input Folder")
             files = [str(p) for p in Path(folder).rglob("*.chd") if p.is_file()] if folder else []
         for path in files:
-            self._add_chd_extract_job(path, location, output_dir, self.chd_extract_output_location.currentText())
+            self._add_chd_extract_job(path, location, output_dir, self.chd_extract_output_location.currentText(), source_root=folder)
 
     def _remote_files_with_exts(self, folder, exts):
         results = []
@@ -2607,12 +2623,11 @@ class ToolsTab(QWidget):
             sftp.close()
         return results
 
-    def _add_chd_extract_job(self, input_path, source_location, output_dir, output_location):
+    def _add_chd_extract_job(self, input_path, source_location, output_dir, output_location, source_root=None):
         fmt_label = self.chd_extract_format.currentText()
         fmt = {"CUE/BIN": "cue", "GDI": "gdi", "ISO": "iso"}[fmt_label]
-        stem = PurePosixPath(str(input_path).replace("\\", "/")).stem
-        output_name = f"{stem}.{fmt}"
-        output_path = posixpath.join(output_dir.rstrip("/"), output_name) if output_location == REMOTE else str(Path(output_dir) / output_name)
+        relative = chd_relative_output(input_path, self.chd_extract_folder_mode.currentData(), source_root).with_suffix(f".{fmt}")
+        output_path = posixpath.join(output_dir, *relative.parts) if output_location == REMOTE else str(Path(output_dir) / relative)
         self.chd_extract_jobs.append({
             "input": input_path, "source": source_location, "format": fmt, "format_label": fmt_label,
             "output": output_path, "destination": output_location, "status": "Queued",
