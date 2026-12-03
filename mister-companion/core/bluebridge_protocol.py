@@ -12,86 +12,14 @@ from core.bluebridge_releases import version_key, bluebridge_release, download_b
 def _version_tuple(value):
     return version_key(value)
 
-BLUEBRIDGE_UF2_FAMILIES = {0xE48BFF57, 0xE48BFF59, 0xE48BFF5B}
-BLUEBRIDGE_UF2_CODE_FAMILIES = {0xE48BFF59, 0xE48BFF5B}
+from core.bluebridge_models import bluebridge_identity, bluebridge_feature, inspect_bluebridge_uf2, inspect_connected_bluebridge_firmware
 
 def _uf2_info(data):
-    if not data or len(data) % 512:
-        raise ValueError("Invalid UF2 file size")
-    chunks = []
-    families = set()
-    seen_blocks = set()
-    block_groups = {}
-    for offset in range(0, len(data), 512):
-        block = data[offset:offset + 512]
-        magic0, magic1, flags, target, payload_size, block_no, num_blocks, family = struct.unpack_from("<IIIIIIII", block, 0)
-        magic_end = struct.unpack_from("<I", block, 508)[0]
-        if magic0 != 0x0A324655 or magic1 != 0x9E5D5157 or magic_end != 0x0AB16F30:
-            raise ValueError("Invalid UF2 block")
-        if payload_size == 0 or payload_size > 476:
-            raise ValueError("Invalid UF2 payload")
-        family_id = family if flags & 0x00002000 else 0
-        key = (family_id, num_blocks, block_no)
-        if key in seen_blocks:
-            raise ValueError("Duplicate UF2 block")
-        seen_blocks.add(key)
-        if not num_blocks or block_no >= num_blocks:
-            raise ValueError("Invalid UF2 block sequence")
-        compatibility_block = (
-            offset == 0 and family_id == 0xE48BFF57 and
-            flags in (0x00002000, 0x0000A000) and payload_size == 256 and
-            block_no == 0 and num_blocks == 2 and
-            0x10000000 <= target < 0x12000000 and target % 256 == 0 and
-            block[32:288] == b'\xef' * 256 and
-            (not flags & 0x00008000 or struct.unpack_from("<I", block, 288)[0] == 0x9957E304)
-        )
-        if compatibility_block:
-            continue
-        block_groups.setdefault((family_id, num_blocks), set()).add(block_no)
-        if family_id:
-            families.add(family_id)
-            if family_id not in BLUEBRIDGE_UF2_FAMILIES:
-                raise ValueError("This UF2 contains blocks for an unsupported device family")
-        if family_id in BLUEBRIDGE_UF2_FAMILIES:
-            chunks.append((target, block[32:32 + payload_size]))
-    if not block_groups:
-        raise ValueError("UF2 contains no firmware blocks")
-    firmware_blocks = sum(len(numbers) for numbers in block_groups.values())
-    complete_per_family = all(len(numbers) == count for (_, count), numbers in block_groups.items())
-    counts = {count for _, count in block_groups}
-    global_numbers = {number for numbers in block_groups.values() for number in numbers}
-    complete_global = len(counts) == 1 and next(iter(counts)) == firmware_blocks and len(global_numbers) == firmware_blocks
-    if not complete_per_family and not complete_global:
-        raise ValueError("Incomplete UF2 block sequence")
-    if not families.intersection(BLUEBRIDGE_UF2_CODE_FAMILIES):
-        raise ValueError("This UF2 is not for MC BlueBridge on Raspberry Pi Pico 2 W")
-    image = b"".join(payload for _, payload in sorted(chunks, key=lambda item: item[0]))
-    match = re.search(rb"MCBLUEBRIDGE\|([0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?)\|PICO2W\|SCHEMA=([0-9]+)", image)
-    version = None
-    schema = None
-    if match:
-        version = match.group(1).decode("ascii")
-        schema = int(match.group(2))
-    elif b"MC BlueBridge" in image:
-        versions = [x.decode("ascii") for x in re.findall(rb"(?<![0-9])[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?(?![0-9])", image)]
-        if versions:
-            version = max(versions, key=_version_tuple)
-    if not version:
-        raise ValueError("Unable to identify this file as MC BlueBridge firmware")
-    return {"version": version, "config_schema": schema, "family": "RP2350", "size": len(data)}
+    return inspect_bluebridge_uf2(data)
 
 def _inspect_bluebridge_firmware(data, bluebridge):
-    info = _uf2_info(data)
-    current = bluebridge.status()
-    if not current.get("detected"):
-        raise RuntimeError("MC BlueBridge not detected")
-    current_version = str(current.get("firmware", "0.0.0"))
-    a = _version_tuple(info["version"])
-    b = _version_tuple(current_version)
-    relation = "newer" if a > b else "same" if a == b else "older"
-    info["current_version"] = current_version
-    info["relation"] = relation
-    return info
+    return inspect_connected_bluebridge_firmware(data, bluebridge.status())
+
 
 class BlueBridgeManager:
     def __init__(self, adapter_id=None):
@@ -104,6 +32,7 @@ class BlueBridgeManager:
         self.rx = b""
         self.counter = 0
         self.info = {}
+        self.hello = {}
         self.diagnostics = BlueBridgeDiagnostics(adapter_id, "MiSTer Companion " + APP_VERSION)
 
 
@@ -211,6 +140,10 @@ class BlueBridgeManager:
         try:
             hello = self.request_json("HELLO")
             status = self.request_json("STATUS")
+            identity = bluebridge_identity(hello)
+            self.hello = hello
+            status.update(identity)
+            status["firmware_id"] = hello["firmware_id"]
             status["detected"] = True
             status["port"] = self.path
             status["serial"] = self.info.get("serial", "")

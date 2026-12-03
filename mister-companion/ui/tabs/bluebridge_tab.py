@@ -1,11 +1,14 @@
 import json
 import time
+import hashlib
 from pathlib import Path
 from PyQt6.QtCore import Qt, QThread, QTimer, pyqtSignal
 from PyQt6.QtGui import QColor
 from PyQt6.QtWidgets import QColorDialog, QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton, QComboBox, QTabWidget, QFormLayout, QLineEdit, QSpinBox, QCheckBox, QScrollArea, QFileDialog, QMessageBox, QInputDialog, QDialog, QGridLayout, QGroupBox, QSizePolicy, QProgressBar, QPlainTextEdit
 from core.bluebridge import BlueBridgeService, boot_volumes, flash_volume, supports_dualsense, OUTPUT_NAMES, USB_MANAGEMENT_WARNING
 from core.bluebridge_protocol import _uf2_info
+from core.bluebridge_models import bluebridge_display_identity as bluebridge_identity, bluebridge_feature, is_bluebridge_lite
+from core.bluebridge_devices import read_boot_target, same_boot_target
 from core.bluebridge_releases import bluebridge_release, download_bluebridge_release, version_key
 from ui.tab_header import create_tab_header
 
@@ -47,6 +50,8 @@ class BlueBridgeTab(QWidget):
         self.controls = {}
         self.macros = []
         self.installer_release = {}
+        self.installer_firmware = None
+        self.installer_target_key = None
         self.online_release = {}
         self.online_operation = False
         self.firmware_dialog = None
@@ -74,6 +79,12 @@ class BlueBridgeTab(QWidget):
             QWidget#BlueBridgePage QScrollArea > QWidget,
             QWidget#BlueBridgePage QWidget#BlueBridgeSurface {
                 background: transparent;
+            }
+            QWidget#BlueBridgePage QWidget#BlueBridgeOutputGroup,
+            QWidget#BlueBridgePage QWidget#BlueBridgeOutputGroup > QLabel,
+            QWidget#BlueBridgePage QLabel#BlueBridgeFixedOutput {
+                background: transparent;
+                border: none;
             }
             QWidget#BlueBridgePage QGroupBox::title {
                 background: transparent;
@@ -127,10 +138,15 @@ class BlueBridgeTab(QWidget):
         row.addWidget(self.refresh_button)
         outer.addWidget(self.connection_bar)
         self.connection_bar.hide()
-        self.message = QLabel('Manage an adapter through Remote or USB, or install MC BlueBridge on a Pico 2 W.')
+        self.message = QLabel('Manage an adapter through Remote or USB, or install Full on Pico 2 W or Lite on Pico W.')
         self.message.setWordWrap(True)
         self.message.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Maximum)
         outer.addWidget(self.message)
+        self.device_indicator = QLabel()
+        self.device_indicator.setWordWrap(True)
+        self.device_indicator.setStyleSheet('font-weight: 700; color: palette(highlight);')
+        self.device_indicator.hide()
+        outer.addWidget(self.device_indicator)
         self.capture_cancel_button = QPushButton('Cancel Input Capture')
         self.capture_cancel_button.clicked.connect(self.cancel_capture)
         self.capture_cancel_button.hide()
@@ -145,7 +161,7 @@ class BlueBridgeTab(QWidget):
         for mode, title, description, action in [
             (1, 'Remote', 'Manage an MC BlueBridge adapter connected to your MiSTer through Companion Remote.', 'Use Remote'),
             (2, 'USB', 'Manage an MC BlueBridge adapter connected directly to this computer.', 'Connect via USB'),
-            (3, 'Install / Recover', 'Install MC BlueBridge on a Pico 2 W, or recover an adapter using a firmware UF2 file and BOOTSEL.', 'Install / Recover'),
+            (3, 'Install / Recover', 'Install Full on a Pico 2 W or Lite on a Pico W, or recover an adapter with a UF2 file and BOOTSEL.', 'Install / Recover'),
         ]:
             card = QGroupBox(title)
             card.setObjectName('BlueBridgeChoice')
@@ -324,7 +340,10 @@ class BlueBridgeTab(QWidget):
         self.summary.setWordWrap(True)
         overview_header = QHBoxLayout()
         overview_header.addWidget(self.summary, 1, Qt.AlignmentFlag.AlignTop)
-        output_row = QHBoxLayout()
+        self.output_widget = QWidget()
+        self.output_widget.setObjectName('BlueBridgeOutputGroup')
+        output_row = QHBoxLayout(self.output_widget)
+        output_row.setContentsMargins(0, 0, 0, 0)
         output_row.addWidget(QLabel('USB output'))
         self.output = QComboBox()
         output_groups = (
@@ -349,8 +368,11 @@ class BlueBridgeTab(QWidget):
         self.output.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToContents)
         self.output.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
         output_row.addWidget(self.output)
-        overview_header.addLayout(output_row)
-        overview_header.setAlignment(output_row, Qt.AlignmentFlag.AlignTop)
+        overview_header.addWidget(self.output_widget, 0, Qt.AlignmentFlag.AlignTop)
+        self.fixed_output_label = QLabel('USB output: MiSTer')
+        self.fixed_output_label.setObjectName('BlueBridgeFixedOutput')
+        self.fixed_output_label.hide()
+        overview_header.addWidget(self.fixed_output_label, 0, Qt.AlignmentFlag.AlignTop)
         self.output.activated.connect(self.change_output)
         overview.addLayout(overview_header)
         row = QHBoxLayout()
@@ -454,7 +476,7 @@ class BlueBridgeTab(QWidget):
         advanced = self.page('Advanced', self.editor_tabs)
         self.profile_name = QLineEdit(); self.profile_name.setMaxLength(23)
         form = QFormLayout(); form.addRow('Profile name', self.profile_name); advanced.addLayout(form)
-        note = QLabel('Profiles are output-independent. Mapping, analog, Turbo and macros stay with the profile when the global output changes.'); note.setWordWrap(True); advanced.addWidget(note)
+        self.profile_feature_note = QLabel(); self.profile_feature_note.setWordWrap(True); advanced.addWidget(self.profile_feature_note)
         self.identity = QLabel(); self.identity.setWordWrap(True); advanced.addWidget(self.identity)
         self.mapping_identity = QComboBox(); advanced.addWidget(self.mapping_identity); advanced.addStretch()
         paired = self.page('Paired Controllers')
@@ -480,6 +502,7 @@ class BlueBridgeTab(QWidget):
         self.latest_label.setWordWrap(True); gl.addWidget(self.latest_label)
         row = QHBoxLayout()
         self.check_update_button = self.button(row, 'Check for Updates', self.check_firmware_release)
+        self.check_update_button.setEnabled(False)
         self.download_button = self.button(row, 'Download & Update', lambda: self.update_firmware(True))
         self.download_button.setEnabled(False); gl.addLayout(row); firmware.addWidget(self.github_widget)
         manual = QGroupBox('Manual Update'); manual_layout = QVBoxLayout(manual)
@@ -548,13 +571,13 @@ class BlueBridgeTab(QWidget):
 
     def build_installer(self, outer):
         self.installer = QWidget(); layout = QVBoxLayout(self.installer)
-        label = QLabel('Install / Recover MC BlueBridge\n\nRequires Raspberry Pi Pico 2 W. Hold BOOTSEL while connecting it to this computer, then release BOOTSEL. RP2350 detection alone cannot distinguish a Pico 2 W from other RP2350 boards.')
+        label = QLabel('Install / Recover MC BlueBridge\n\nFull requires Pico 2 W (RP2350); Lite requires the original Pico W (RP2040). Hold BOOTSEL while connecting, then select the device below. Chip detection cannot verify the wireless W model; confirm the board before flashing.')
         label.setWordWrap(True); layout.addWidget(label)
         self.volumes = QComboBox(); layout.addWidget(self.volumes)
         self.manual_path = QLabel(); self.manual_path.setWordWrap(True); layout.addWidget(self.manual_path); self.manual_path.hide()
         row = QHBoxLayout(); self.button(row, 'Select MC BlueBridge UF2', self.select_uf2); self.install_flash_button = self.button(row, 'Flash Selected UF2', lambda: self.flash(False)); self.install_flash_button.setEnabled(False); layout.addLayout(row)
-        self.install_online = QWidget(); row = QHBoxLayout(self.install_online); self.install_latest = QLabel('Online firmware: check for a release, or select a local UF2.'); row.addWidget(self.install_latest, 1); self.button(row, 'Check Online Release', self.check_install_release); self.install_download_button = self.button(row, 'Download & Flash', lambda: self.flash(True)); layout.addWidget(self.install_online); self.install_online.show(); self.install_download_button.setEnabled(False)
-        self.install_progress_label = QLabel('Connect a Pico 2 W in BOOTSEL mode and select a UF2 file.'); self.install_progress_label.setWordWrap(True); layout.addWidget(self.install_progress_label)
+        self.install_online = QWidget(); row = QHBoxLayout(self.install_online); self.install_latest = QLabel('Online firmware: check for a release, or select a local UF2.'); row.addWidget(self.install_latest, 1); self.install_check_button = self.button(row, 'Check Online Release', self.check_install_release); self.install_check_button.setEnabled(False); self.install_download_button = self.button(row, 'Download & Flash', lambda: self.flash(True)); layout.addWidget(self.install_online); self.install_online.show(); self.install_download_button.setEnabled(False)
+        self.install_progress_label = QLabel('Select a BOOTSEL device and a matching Full or Lite UF2 file.'); self.install_progress_label.setWordWrap(True); layout.addWidget(self.install_progress_label)
         self.install_progress = QProgressBar(); self.install_progress.hide(); layout.addWidget(self.install_progress)
         self.volumes.currentIndexChanged.connect(self.update_flash_controls)
         layout.addStretch(); outer.addWidget(self.installer, 1)
@@ -572,12 +595,15 @@ class BlueBridgeTab(QWidget):
         self.firmware_flash_button.setEnabled(False)
         self.firmware_preview.setText('Choose a local UF2 file to see its version before installing.')
         self.pages.hide()
+        self.device_indicator.hide()
+        self.check_update_button.setEnabled(False)
         self.installer.setVisible(mode == 3)
         self.daemon_panel.setVisible(mode == 1)
         self.adapters.clear()
         self.adapters.hide()
         self.profile_data = {}
         self.status_data = {}
+        self.device_indicator.hide()
         self.reset_online_release()
         self.managed_controller = None
         self.profile_panel.hide()
@@ -596,15 +622,15 @@ class BlueBridgeTab(QWidget):
             scan, render = service.adapters, self.render_adapters
         elif mode == 3:
             self.volumes.clear()
-            self.volumes.addItem('Checking for RP2350 BOOTSEL devices…', None)
+            self.volumes.addItem('Checking for Pico BOOTSEL devices…', None)
             self.update_flash_controls()
-            self.message.setText('Select firmware and a Pico 2 W in BOOTSEL mode.')
+            self.message.setText('Select a BOOTSEL device and matching firmware.')
             scan, render = boot_volumes, self.render_volumes
         else:
             if previous_service:
                 self.run(previous_service.close, quiet=True)
             if mode == 0:
-                self.message.setText('Choose how to manage your adapter, or install MC BlueBridge on a Pico 2 W.')
+                self.message.setText('Choose how to manage your adapter, or install Full on Pico 2 W or Lite on Pico W.')
             elif self.main_window.is_offline_mode() or not self.main_window.connection.is_connected():
                 self.message.setText('Connect to a MiSTer in Online mode to use Remote. USB and Install / Recover are available without a MiSTer connection.')
             else:
@@ -712,7 +738,7 @@ class BlueBridgeTab(QWidget):
         self.adapters.setCurrentIndex(index if index >= 0 else 0); self.adapters.blockSignals(False)
         self.adapters.setVisible(len(adapters) > 1)
         if not adapters:
-            self.pages.hide(); self.message.setText('No MC BlueBridge adapter detected. Connect an adapter or choose Install / Recover.')
+            self.pages.hide(); self.device_indicator.hide(); self.check_update_button.setEnabled(False); self.download_button.setEnabled(False); self.message.setText('No MC BlueBridge adapter detected. Connect an adapter or choose Install / Recover.')
             self.service.adapter_id = ''
             if self.main_window.is_offline_mode():
                 self.auto_installer = True
@@ -772,13 +798,21 @@ class BlueBridgeTab(QWidget):
         self.status_data = status
         self.render_ds4_controls(status)
         if not status.get('detected'):
-            self.pages.hide(); self.message.setText(status.get('message', 'Adapter disconnected')); return
+            self.pages.hide(); self.device_indicator.hide(); self.check_update_button.setEnabled(False); self.download_button.setEnabled(False); self.message.setText(status.get('message', 'Adapter disconnected')); return
+        lite = is_bluebridge_lite(status)
+        model = bluebridge_identity(status)
+        self.device_indicator.setText('MC BlueBridge · ' + model['label'])
+        self.device_indicator.show()
+        self.check_update_button.setEnabled(not self.service.host or status.get('safe_firmware_updates', False))
+        self.output_widget.setVisible(not lite)
+        self.fixed_output_label.setVisible(lite)
+        self.profile_feature_note.setText('Profiles store button remappings for this controller.' if lite else 'Profiles are output-independent. Mapping, analog, Turbo and macros stay with the profile when the global output changes.')
         connected_controller = next((c for c in self.controllers_data.get('controllers', []) if c.get('index') == self.controllers_data.get('connected_index')), None)
         connected = connected_controller is not None
         live = connected_controller.get('name', 'Controller') if connected else 'None'
         self.summary.setText(f"{status.get('adapter_name', 'MC BlueBridge adapter')} · Firmware v{status.get('firmware', '?')}\nController: {status.get('controller', status.get('controller_name', live))} · Profile: {status.get('profile', '-')}\nBattery: {str(status.get('battery_percent')) + '%' if status.get('battery_supported') else 'Unavailable'} · Bluetooth: {'Ready' if status.get('bt_ready') else 'Not ready'} · USB: {'Ready' if status.get('usb_ready') else 'Not ready'}")
         multi = bool(status.get('multi_controller'))
-        self.controller_mode_panel.setVisible(isinstance(status.get('multi_controller'), bool))
+        self.controller_mode_panel.setVisible(bluebridge_feature(status, 'multi_controller_mode') and isinstance(status.get('multi_controller'), bool))
         self.controller_mode.setCurrentIndex(1 if status.get('multi_controller_enabled', multi) else 0)
         self.live_controller.setVisible(multi)
         self.live_controller.clear()
@@ -796,8 +830,10 @@ class BlueBridgeTab(QWidget):
         dualsense_supported = supports_dualsense(status.get('firmware'))
         self.dualsense_option.setEnabled(dualsense_supported)
         self.dualsense_option.setText('    DualSense' + ('' if dualsense_supported else ' (requires firmware v1.1.0+)'))
-        for index in (2, 3): self.editor_tabs.setTabVisible(index, not multi)
-        if multi and self.editor_tabs.currentIndex() in (2, 3): self.editor_tabs.setCurrentIndex(0)
+        for index, feature in ((1, 'profile_tuning'), (2, 'turbo'), (3, 'macros')):
+            visible = bluebridge_feature(status, feature) and (index == 1 or not multi)
+            if not visible and self.editor_tabs.currentIndex() == index: self.editor_tabs.setCurrentIndex(0)
+            self.editor_tabs.setTabVisible(index, visible)
         count = sum(bool(c.get('connected')) for c in self.controllers_data.get('controllers', []))
         self.pair_button.setVisible((count < 4 or status.get('pairing')) if multi else not connected)
         self.pair_button.setText('Stop Pairing' if status.get('pairing') else 'Start Pairing')
@@ -816,7 +852,7 @@ class BlueBridgeTab(QWidget):
 
     def render_all(self, result):
         status, controllers, blocked, profiles, profile, release = result
-        editor_key = (self.service.host, self.service.adapter_id, profiles.get('controller_index'), profile.get('id', profile.get('index')))
+        editor_key = (status.get('edition'), self.service.host, self.service.adapter_id, profiles.get('controller_index'), profile.get('id', profile.get('index')))
         preserve_editor = bool(profile) and self.profile_editor_baseline is not None and editor_key == self.profile_editor_key and self.profile_editor_state() != self.profile_editor_baseline
         self.controllers_data = controllers; self.blocked_devices_data = blocked; self.profiles_data = profiles; self.render_status(status)
         self.controllers.clear()
@@ -842,9 +878,9 @@ class BlueBridgeTab(QWidget):
         self.message.setText('MC BlueBridge connected via ' + ('Remote' if self.service.host else 'USB'))
 
     def render_output_override(self, controller):
-        supported = bool(self.status_data.get('capabilities', {}).get('controller_output_override'))
+        supported = bluebridge_feature(self.status_data, 'controller_output_override')
         self.output_override_group.setVisible(supported and bool(controller))
-        if not controller:
+        if not supported or not controller:
             self.output_override_target = None
             return
         target = (self.service, self.service.adapter_id, controller['index'], controller['id'])
@@ -1180,16 +1216,17 @@ class BlueBridgeTab(QWidget):
         for i, name in self.physical_buttons():
             row = QHBoxLayout(); combo = QComboBox()
             for j, label in enumerate(self.labels()[:16]): combo.addItem(label, j)
-            if not self.status_data.get('multi_controller'):
+            if not self.status_data.get('multi_controller') and bluebridge_feature(self.status_data, 'macros'):
                 for j in range(4):
                     macro = (profile.get('macros', []) + [{}] * 4)[j]
                     combo.addItem((macro.get('name') or 'Unnamed macro') + ('' if macro.get('enabled') else ' (disabled)'), 16 + j)
+            if not self.status_data.get('multi_controller') and bluebridge_feature(self.status_data, 'turbo'):
                 combo.addItem('Turbo control', 21 if profile.get('turbo_control_mode') == 2 else 20)
-            elif i < len(profile.get('map', [])) and 16 <= profile['map'][i] <= 21:
+            elif not is_bluebridge_lite(self.status_data) and self.status_data.get('multi_controller') and i < len(profile.get('map', [])) and 16 <= profile['map'][i] <= 21:
                 combo.addItem('Saved special mapping (inactive in multi mode)', profile['map'][i])
             combo.addItem('Disabled', 22)
             values = profile.get('map', [])
-            combo.setCurrentIndex(max(0, combo.findData(values[i] if i < len(values) else 22)))
+            combo.setCurrentIndex(combo.findData(values[i]) if i < len(values) and combo.findData(values[i]) >= 0 else combo.findData(22))
             self.mapping[i] = combo; row.addWidget(combo)
             combo.activated.connect(self.sync_macro_from_mapping)
             button = self.button(row, 'Press Button', lambda c=combo: self.capture_input(lambda n: self.capture_destination(c, n)))
@@ -1233,7 +1270,7 @@ class BlueBridgeTab(QWidget):
         self.mapping_identity.setCurrentIndex(max(0, self.mapping_identity.findData(profile.get('shared_with', -1) if profile.get('mapping_mode') == 'shared' else -1)))
         self.render_identity()
         self.refresh_mapping_options()
-        self.profile_editor_key = (self.service.host, self.service.adapter_id, self.profiles_data.get('controller_index'), profile.get('id', profile.get('index')))
+        self.profile_editor_key = (self.status_data.get('edition'), self.service.host, self.service.adapter_id, self.profiles_data.get('controller_index'), profile.get('id', profile.get('index')))
         self.profile_editor_baseline = self.profile_editor_state()
 
     def is_selected_live(self):
@@ -1394,7 +1431,7 @@ class BlueBridgeTab(QWidget):
 
     def refresh_mapping_options(self, *args):
         turbo = 21 if self.controls['turbo_control_mode'].currentIndex() == 2 else 20
-        if self.status_data.get('multi_controller'): return
+        if self.status_data.get('multi_controller') or is_bluebridge_lite(self.status_data): return
         for combo in self.mapping.values():
             for m, (name, enabled, _, _, _) in enumerate(self.macros):
                 i = combo.findData(16 + m)
@@ -1525,6 +1562,8 @@ class BlueBridgeTab(QWidget):
         mapping = draft['map']
         tuning = dict(draft['tuning'], profile=index)
         macros = [dict(macro, profile=index) for macro in draft['macros']]
+        allow_tuning = bluebridge_feature(self.status_data, 'profile_tuning')
+        allow_macros = bluebridge_feature(self.status_data, 'macros')
         service = self.service
         old_name = self.profile_data.get('name')
         old_mapping = list(self.profile_data['map'])
@@ -1532,8 +1571,8 @@ class BlueBridgeTab(QWidget):
             if new_name != old_name: service.api('profiles/rename', {'index': index, 'name': new_name})
             for i, value in enumerate(mapping):
                 if value != old_mapping[i]: service.api('profile/map', {'profile': index, 'input': i, 'output': value})
-            service.api('profile/tuning', tuning)
-            if not multi:
+            if allow_tuning: service.api('profile/tuning', tuning)
+            if not multi and allow_macros:
                 for macro in macros: service.api('profile/macro', macro)
             if mister_mode:
                 service.api('profile/mister-mapping', {'profile': index, 'mode': 'share' if identity_target >= 0 else 'separate', 'target': identity_target})
@@ -1655,6 +1694,8 @@ class BlueBridgeTab(QWidget):
         self.download_button.setEnabled(False)
 
     def check_firmware_release(self):
+        if self.service and self.service.host and not self.status_data.get('safe_firmware_updates', False):
+            self.message.setText('Update Companion Remote to v4.5.0 before installing BlueBridge firmware.'); return
         if not self.service: return
         self.latest_label.setText('Checking for updates…')
         self.download_button.setEnabled(False)
@@ -1666,13 +1707,15 @@ class BlueBridgeTab(QWidget):
         self.online_release = release
         current = self.status_data.get('firmware', '')
         newer = bool(release.get('available') and current and version_key(release['version']) > version_key(current))
-        self.download_button.setEnabled(newer)
+        self.download_button.setEnabled(newer and bool(self.status_data.get('detected')) and (not self.service.host or self.status_data.get('safe_firmware_updates', False)) and release.get('edition', 'full') == bluebridge_identity(self.status_data)['edition'])
         if release.get('available'):
             self.latest_label.setText(('Update available: v' if newer else 'Up to date. Latest available firmware: v') + release['version'])
         else:
             self.latest_label.setText(release.get('message', 'Online firmware is not available yet. You can install a local UF2 file below.'))
 
     def update_firmware(self, online):
+        if self.service and self.service.host and not self.status_data.get('safe_firmware_updates', False):
+            self.message.setText('Update Companion Remote to v4.5.0 before installing BlueBridge firmware.'); return
         if online:
             if not self.online_release.get('available'): return
             self.staged_firmware = None
@@ -1723,6 +1766,8 @@ class BlueBridgeTab(QWidget):
         if self.worker: self.worker.progress.emit(percent, message)
 
     def install_staged_firmware(self):
+        if self.service and self.service.host and not self.status_data.get('safe_firmware_updates', False):
+            self.message.setText('Update Companion Remote to v4.5.0 before installing BlueBridge firmware.'); return
         if not self.staged_firmware: return
         info = self.staged_firmware
         configuration = self.configuration.currentData()
@@ -1760,30 +1805,57 @@ class BlueBridgeTab(QWidget):
         if self.confirm('Reset configuration and forget all controllers? Export a backup first if you want to restore them later.'): self.command('config/reset', {})
 
     def check_install_release(self):
-        self.message.setText('Checking for online firmware… Local UF2 files work without an online release.')
-        self.run(lambda: (boot_volumes(), bluebridge_release(force=True)), self.installer_state)
+        target = self.volumes.currentData()
+        if not isinstance(target, dict) or not target.get('verified'):
+            self.update_flash_controls()
+            return
+        self.install_latest.setText('Checking online firmware for ' + target['model'] + '…')
+        def done(release):
+            current = self.volumes.currentData()
+            if not current or current['fingerprint'] != target['fingerprint']: return
+            self.installer_release = release
+            self.install_latest.setText('Latest %s firmware: v%s' % (target['model'], release['version']) if release.get('available') else release.get('message', 'No online firmware available. Select a local UF2.'))
+            self.update_flash_controls()
+        self.run(lambda: bluebridge_release(force=True, edition=target['edition']), done)
 
     def installer_state(self, result):
         volumes, release = result; self.installer_release = release
         self.render_volumes(volumes); self.install_latest.setText('Latest firmware: v' + release['version'] if release.get('available') else release.get('message', 'Online firmware is not available yet. Select a local UF2 file.')); self.update_flash_controls()
 
     def render_volumes(self, volumes):
-        existing = [self.volumes.itemData(i) for i in range(self.volumes.count()) if self.volumes.itemData(i) is not None]
-        if existing == volumes and (volumes or self.volumes.itemText(0) == 'Waiting for RP2350 BOOTSEL device…'):
-            return
+        selected = self.volumes.currentData()
+        selected_key = selected.get('fingerprint') if isinstance(selected, dict) else None
         self.volumes.blockSignals(True)
-        current = self.volumes.currentText(); self.volumes.clear(); self.volumes.addItems(volumes)
-        if current in volumes: self.volumes.setCurrentText(current)
-        if not volumes: self.volumes.addItem('Waiting for RP2350 BOOTSEL device…', None)
-        else:
-            for i, volume in enumerate(volumes): self.volumes.setItemData(i, volume)
+        self.volumes.clear()
+        self.volumes.addItem('Select a BOOTSEL device…' if volumes else 'Waiting for a Pico BOOTSEL device…', None)
+        for target in volumes:
+            self.volumes.addItem(target['label'], target)
+            if target['fingerprint'] == selected_key:
+                self.volumes.setCurrentIndex(self.volumes.count() - 1)
         self.volumes.blockSignals(False)
         self.update_flash_controls()
 
     def update_flash_controls(self):
-        ready = bool(self.volumes.currentData())
-        self.install_flash_button.setEnabled(ready and bool(self.manual_path.text()))
-        self.install_download_button.setEnabled(ready and bool(self.installer_release.get('available')))
+        target = self.volumes.currentData()
+        ready = isinstance(target, dict) and target.get('verified', False)
+        key = target.get('fingerprint') if ready else None
+        if key != self.installer_target_key:
+            self.installer_target_key = key
+            self.installer_release = {}
+            self.install_latest.setText('Check for %s firmware, or select a local UF2.' % target['model'] if ready else 'Select a verified BOOTSEL device before checking or downloading firmware.')
+        self.install_check_button.setEnabled(bool(ready))
+        manual = self.installer_firmware
+        self.install_flash_button.setEnabled(bool(ready and manual and manual['info']['family'] == target['family']))
+        self.install_download_button.setEnabled(bool(ready and self.installer_release.get('available') and self.installer_release.get('edition') == target['edition']))
+        if self.mode.currentIndex() == 3:
+            self.device_indicator.setVisible(bool(ready))
+            if ready:
+                self.device_indicator.setText('%s BOOTSEL · %s firmware' % (target['family'], target['model']))
+            if target and not ready:
+                self.install_progress_label.setText('Cannot verify this BOOTSEL device USB identity. Firmware will not be written.')
+            elif ready and manual:
+                info = manual['info']
+                self.install_progress_label.setText('%s v%s%s' % (info['label'], info['version'], '' if info['family'] == target['family'] else ' — does not match the selected device'))
 
     def poll_installer(self):
         auto = self.auto_installer and self.main_window.is_offline_mode()
@@ -1805,27 +1877,49 @@ class BlueBridgeTab(QWidget):
 
     def select_uf2(self):
         def selected(path):
-            self.manual_path.setText(path)
-            self.manual_path.show()
+            def work():
+                data = Path(path).read_bytes()
+                return {'path': path, 'info': _uf2_info(data), 'sha256': hashlib.sha256(data).hexdigest()}
+            def done(value):
+                self.installer_firmware = value
+                self.manual_path.setText(value['path'])
+                self.manual_path.show()
+                self.update_flash_controls()
+            self.installer_firmware = None
+            self.manual_path.clear()
             self.update_flash_controls()
+            self.run(work, done)
         self.choose_firmware_file(selected)
 
     def flash(self, online):
-        if online and not self.installer_release.get('available'):
-            self.message.setText('Check for an online firmware release first.'); return
-        volume = self.volumes.currentData()
-        if not volume: self.message.setText('Connect a Pico 2 W in BOOTSEL mode first.'); return
-        path = self.manual_path.text()
-        if not online and not path: self.message.setText('Select an MC BlueBridge UF2 first.'); return
-        if not self.confirm('Confirm this is a Raspberry Pi Pico 2 W. Flash MC BlueBridge onto the selected device?'): return
+        target = self.volumes.currentData()
+        if not isinstance(target, dict) or not target.get('verified'):
+            self.message.setText('Select a verified BOOTSEL device first.'); return
+        try:
+            current_target = read_boot_target(target['path'])
+        except (OSError, ValueError, RuntimeError) as error:
+            self.message.setText('BOOTSEL device is unavailable: ' + str(error))
+            self.install_flash_button.setEnabled(False); self.install_download_button.setEnabled(False)
+            return
+        if not same_boot_target(target, current_target):
+            self.message.setText('The BOOTSEL device changed. Select it again.'); return
         release = dict(self.installer_release)
+        manual = self.installer_firmware
+        if online and (not release.get('available') or release.get('edition') != target['edition']):
+            self.message.setText('Check online firmware for the selected device first.'); return
+        if not online and (not manual or manual['info']['family'] != target['family']):
+            self.message.setText('Select a UF2 that matches the selected BOOTSEL device.'); return
+        version = release.get('version') if online else manual['info']['version']
+        if not self.confirm('Selected device: %s\nFirmware: %s v%s\n\nConfirm this is a Raspberry Pi %s with wireless support. Flash this device?' % (target['label'], target['model'], version, 'Pico W' if target['edition'] == 'lite' else 'Pico 2 W')): return
+        volume = dict(target)
         self.firmware_operation = True
         self.show_firmware_progress(-1, 'Downloading firmware…' if online else 'Validating firmware…')
         def work():
             service = BlueBridgeService()
             try: previous_ids = {a['id'] for a in service.adapters()}
             finally: service.close()
-            data = download_bluebridge_release(release) if online else Path(path).read_bytes()
+            data = download_bluebridge_release(release) if online else Path(manual['path']).read_bytes()
+            if not online and hashlib.sha256(data).hexdigest() != manual['sha256']: raise ValueError('Selected firmware file changed. Select it again.')
             if len(data) > 8 * 1024 * 1024: raise ValueError('Firmware file too large')
             info = _uf2_info(data)
             if online and version_key(info['version']) != version_key(release['version']): raise ValueError('Firmware does not match release tag')
@@ -1834,12 +1928,12 @@ class BlueBridgeTab(QWidget):
             service = BlueBridgeService(); end = time.monotonic() + 60
             while time.monotonic() < end:
                 found = service.adapters()
-                new_adapter = next((a["id"] for a in found if a["id"] not in previous_ids), None)
+                new_adapter = next((a["id"] for a in found if a["id"] == target["usb_serial"] or str(a["id"]).upper() == target["usb_serial"]), None)
                 if new_adapter:
                     service.adapter_id = new_adapter
                     status = service.api('status')['status']
                     service.close()
-                    if not status.get('detected') or version_key(status.get('firmware', '0.0.0')) != version_key(info['version']):
+                    if not status.get('detected') or bluebridge_identity(status)['edition'] != info['edition'] or version_key(status.get('firmware', '0.0.0')) != version_key(info['version']):
                         raise RuntimeError('Firmware copied, but the installed version could not be verified. Reconnect the adapter and check its firmware version.')
                     return new_adapter
                 time.sleep(0.5)

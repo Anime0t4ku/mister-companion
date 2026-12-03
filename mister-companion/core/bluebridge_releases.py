@@ -10,15 +10,7 @@ import certifi
 
 BLUEBRIDGE_RELEASE_URL = "https://api.github.com/repos/Anime0t4ku/MC-BlueBridge/releases"
 
-def version_key(value):
-    match = re.fullmatch(r"v?(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?", str(value).strip())
-    if not match:
-        raise ValueError("Invalid firmware version: " + str(value))
-    pre = match.group(4)
-    if pre:
-        pre = re.sub(r"^(alpha|beta|rc)[.-]?(\d+)$", r"\1.\2", pre.lower(), flags=re.IGNORECASE)
-    identifiers = tuple((0, int(p)) if p.isdigit() else (1, p) for p in (pre or "").split("."))
-    return tuple(int(match.group(i)) for i in (1, 2, 3)) + (1 if pre is None else 0, identifiers)
+from core.bluebridge_models import version_key, BLUEBRIDGE_MODELS
 
 def _open_firmware_url(request, timeout):
     try:
@@ -30,7 +22,9 @@ def _open_firmware_url(request, timeout):
         return urllib.request.urlopen(request, timeout=timeout, context=context)
 
 
-def _lookup_bluebridge_release(installed="", opener=None):
+def _lookup_bluebridge_release(installed="", opener=None, edition="full"):
+    if edition not in BLUEBRIDGE_MODELS: raise ValueError("Invalid BlueBridge edition")
+    asset_name = BLUEBRIDGE_MODELS[edition]["asset"]
     opener = opener or _open_firmware_url
     candidates = []
     stable_only = bool(installed and version_key(installed)[3])
@@ -52,7 +46,7 @@ def _lookup_bluebridge_release(installed="", opener=None):
                     continue
                 for asset in release.get("assets", []):
                     url = asset.get("browser_download_url", "")
-                    if asset.get("name") == "mc_bluebridge.uf2" and url.startswith("https://github.com/Anime0t4ku/MC-BlueBridge/releases/download/") and 0 < int(asset.get("size", 0)) <= 8 * 1024 * 1024:
+                    if asset.get("name") == asset_name and url.startswith("https://github.com/Anime0t4ku/MC-BlueBridge/releases/download/") and 0 < int(asset.get("size", 0)) <= 8 * 1024 * 1024:
                         candidates.append((key, release, asset))
                         break
             if len(releases) < 100:
@@ -67,7 +61,7 @@ def _lookup_bluebridge_release(installed="", opener=None):
         return {"available": False, "state": "unavailable", "message": "Online firmware is not available yet. You can install a local UF2 file below."}
     stable = [c for c in candidates if c[0][3] and not c[1].get("prerelease")]
     key, release, asset = max((stable or candidates) if not installed else candidates, key=lambda c: c[0])
-    return {"available": True, "version": release["tag_name"].lstrip("v"), "url": asset["browser_download_url"], "size": asset["size"], "update_available": not installed or key > version_key(installed)}
+    return {"edition": edition, "asset": asset_name, "available": True, "version": release["tag_name"].lstrip("v"), "url": asset["browser_download_url"], "size": asset["size"], "update_available": not installed or key > version_key(installed)}
 
 def download_bluebridge_release(info):
     if not info.get("available") or not info.get("url", "").startswith("https://github.com/Anime0t4ku/MC-BlueBridge/releases/download/"):
@@ -82,13 +76,14 @@ def download_bluebridge_release(info):
 _release_cache = {}
 _release_cache_lock = threading.RLock()
 
-def bluebridge_release(installed="", opener=None, force=False):
+def bluebridge_release(installed="", opener=None, force=False, edition="full"):
+    cache_key = (installed, edition)
     if opener is not None:
-        return _lookup_bluebridge_release(installed, opener)
+        return _lookup_bluebridge_release(installed, opener, edition)
     with _release_cache_lock:
-        entry = _release_cache.get(installed)
+        entry = _release_cache.get(cache_key)
         if not force and entry and time.monotonic() < entry[0]:
             return dict(entry[1])
-        info = _lookup_bluebridge_release(installed)
-        _release_cache[installed] = (time.monotonic() + (300 if info.get("available") else 60), info)
+        info = _lookup_bluebridge_release(installed, edition=edition)
+        _release_cache[cache_key] = (time.monotonic() + (300 if info.get("available") else 60), info)
         return dict(info)

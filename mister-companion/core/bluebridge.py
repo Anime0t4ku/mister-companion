@@ -3,12 +3,15 @@ import os
 import time
 from pathlib import Path
 import requests
+import subprocess
 import serial
 from serial.tools import list_ports
 import psutil
 from core.bluebridge_protocol import BlueBridgeManager, _uf2_info, _inspect_bluebridge_firmware
 from core.bluebridge_releases import version_key, bluebridge_release, download_bluebridge_release
 from core.remote_daemon import REMOTE_DAEMON_PORT
+from core.bluebridge_models import bluebridge_identity, bluebridge_feature, is_bluebridge_lite
+from core.bluebridge_devices import read_boot_target, write_boot_firmware, boot_target_matches_adapter, connected_usb_identity
 
 
 def supports_dualsense(firmware):
@@ -35,6 +38,8 @@ def validate_output_mode(manager, mode):
     if type(mode) is not int or mode not in OUTPUT_NAMES:
         raise ValueError('Invalid output mode')
     hello = manager.request_json('HELLO')
+    if is_bluebridge_lite(hello) and mode != 1:
+        raise ValueError('BlueBridge Lite supports MiSTer output only')
     if mode == 7 and not hello.get('capabilities', {}).get('native_xinput_modes'):
         raise ValueError('X-Input (X360) requires BlueBridge firmware v2.0.0 or later.')
     if mode == 6 and not supports_dualsense(hello.get('firmware')):
@@ -54,6 +59,13 @@ def save_controller_output(manager, payload):
     if payload['mode']:
         validate_output_mode(manager, payload['mode'])
     return manager.request_json('CONTROLLER_OUTPUT_SET', payload['index'], payload['id'], payload['mode'])
+
+
+def _manager_release(manager, force=False):
+    status = manager.status()
+    if not status.get('detected'):
+        raise RuntimeError('Connect a BlueBridge adapter before downloading firmware')
+    return bluebridge_release(status.get('firmware', ''), force=force, edition=bluebridge_identity(status)['edition'])
 
 
 def _windows_removable_volumes():
@@ -88,40 +100,17 @@ def boot_volumes():
     found = []
     for path in roots:
         try:
-            info = (path / 'INFO_UF2.TXT').read_text(errors='replace')
-            if 'RP2350' in info:
-                found.append(str(path))
-        except OSError:
+            if (path / 'INFO_UF2.TXT').is_file():
+                found.append(read_boot_target(str(path)))
+        except (OSError, ValueError, RuntimeError, subprocess.SubprocessError):
             pass
-    return sorted(set(found))
+    return sorted(found, key=lambda item: item["path"])
 
 
 def flash_volume(data, volume, progress=None):
-    info = _uf2_info(data)
-    if volume not in boot_volumes():
-        raise RuntimeError('The selected RP2350 BOOTSEL volume is no longer available')
-    report = progress or (lambda percent, message: None)
-    written = 0
-    target = open(Path(volume) / 'mc_bluebridge.uf2', 'wb', buffering=0)
-    try:
-        while written < len(data):
-            count = target.write(memoryview(data)[written:written + 65536])
-            if not count:
-                raise OSError('Firmware copy stopped before all bytes were written')
-            written += count
-            report(int(written * 100 / len(data)), 'Writing firmware to BOOTSEL device…')
-        try:
-            os.fsync(target.fileno())
-        except OSError:
-            if volume in boot_volumes():
-                raise
-    finally:
-        try:
-            target.close()
-        except OSError:
-            if written != len(data) or volume in boot_volumes():
-                raise
-    return info
+    if not isinstance(volume, dict):
+        raise ValueError('Select a verified BOOTSEL device before flashing')
+    return write_boot_firmware(data, volume, _uf2_info(data), progress)
 
 
 class USBAdapter(BlueBridgeManager):
@@ -143,10 +132,11 @@ class USBAdapter(BlueBridgeManager):
         self.rx = b''
         try:
             hello = self.request_json('HELLO')
-            if hello.get('protocol') != 2 or hello.get('hardware') != 'Pico 2 W' or not str(hello.get('firmware_id', '')).startswith('MCBLUEBRIDGE|'):
+            if not bluebridge_identity(hello):
                 raise RuntimeError('This device is not MC BlueBridge')
             if hello.get('adapter_id') and hello['adapter_id'] != self.adapter_id:
                 raise RuntimeError('Adapter identity changed')
+            self.hello = hello
             self.adapter_name = hello.get('adapter_name') or 'MC BlueBridge adapter'
             self.verified = True
         except Exception:
@@ -200,7 +190,12 @@ class USBAdapter(BlueBridgeManager):
             folder = Path.home() / 'MiSTer-Companion' / 'BlueBridge-Backups'
             folder.mkdir(parents=True, exist_ok=True)
             (folder / (str(self.adapter_id).replace('/', '_').replace('\\', '_').replace(':', '_') + '-pre-update.bbconfig')).write_text(json.dumps(backup, indent=2))
-        previous = set(boot_volumes())
+        # Query physical USB metadata only when an update actually needs it.
+        # In particular, CIM/PnP queries must not block normal Windows discovery.
+        adapter_usb = connected_usb_identity(self.path, self.info.get('serial', ''))
+        if not adapter_usb.get('usb_serial'):
+            raise RuntimeError('Cannot verify the adapter USB identity; use Install / Recover with an explicitly selected device')
+        previous = {v['fingerprint'] for v in boot_volumes()}
         report(-1, 'Restarting adapter into BOOTSEL…')
         reboot_error = None
         try:
@@ -212,12 +207,14 @@ class USBAdapter(BlueBridgeManager):
         end = time.monotonic() + 20
         volumes = []
         while time.monotonic() < end:
-            volumes = [v for v in boot_volumes() if v not in previous]
+            volumes = [v for v in boot_volumes() if v['fingerprint'] not in previous and boot_target_matches_adapter(v, adapter_usb, info)]
+            if len(volumes) > 1:
+                raise RuntimeError('Multiple BOOTSEL devices match the adapter; firmware was not written')
             if volumes:
                 break
             time.sleep(0.25)
         if len(volumes) != 1:
-            raise RuntimeError('Unable to identify one new RP2350 BOOTSEL volume. Firmware was not written. Use Install / Recover and hold BOOTSEL while connecting the Pico 2 W.') from reboot_error
+            raise RuntimeError('Unable to verify the selected adapter in BOOTSEL mode. Firmware was not written. Use Install / Recover and explicitly select its BOOTSEL device.') from reboot_error
         flash_volume(data, volumes[0], report)
         report(-1, 'Firmware copied. Waiting for the adapter to restart…')
         end = time.monotonic() + 60
@@ -229,7 +226,7 @@ class USBAdapter(BlueBridgeManager):
             time.sleep(0.5)
         if not status.get('detected'):
             raise RuntimeError('Firmware transferred, but BlueBridge did not return. Reconnect the adapter to verify.')
-        if version_key(status.get('firmware', '0.0.0')) != version_key(info['version']):
+        if bluebridge_identity(status)['edition'] != info['edition'] or version_key(status.get('firmware', '0.0.0')) != version_key(info['version']):
             raise RuntimeError('Firmware transferred, but installed version could not be verified')
         if configuration == 'reset':
             self.reset_configuration()
@@ -269,7 +266,7 @@ class BlueBridgeService:
                 self.managers[key] = manager
             try:
                 manager.connect()
-                result.append({'id': key, 'name': manager.adapter_name, 'port': port.device})
+                result.append(dict(bluebridge_identity(manager.hello), id=key, name=manager.adapter_name, port=port.device))
             except Exception:
                 manager.close()
         for key in set(self.managers) - present:
@@ -286,6 +283,11 @@ class BlueBridgeService:
                 raise RuntimeError(response.json().get('message') or 'BlueBridge settings could not be saved')
             response.raise_for_status()
             result = response.json()
+            if route == 'status' and isinstance(result.get('status'), dict):
+                try:
+                    result['status']['safe_firmware_updates'] = version_key(result.get('version', '0.0.0')) >= version_key('4.5.0')
+                except ValueError:
+                    result['status']['safe_firmware_updates'] = False
             if result.get('ok') is False:
                 raise RuntimeError(result.get('message', 'BlueBridge request failed'))
             return result
@@ -296,6 +298,12 @@ class BlueBridgeService:
             raise RuntimeError('Select a connected MC BlueBridge adapter')
         p = payload or {}
         with manager.lock:
+            if route in ('profile/tuning', 'profile/macro', 'mode', 'controllers/output') and payload is not None:
+                feature = {'profile/tuning':'profile_tuning', 'profile/macro':'macros', 'mode':'multi_controller_mode', 'controllers/output':'controller_output_override'}[route]
+                if not bluebridge_feature(manager.request_json('HELLO'), feature):
+                    raise ValueError('This feature is not available on the connected BlueBridge adapter')
+            if route == 'profile/map' and is_bluebridge_lite(manager.hello) and int(p.get('output', -1)) in range(16, 22):
+                raise ValueError('BlueBridge Lite supports button remapping only')
             if route.startswith('diagnostics'):
                 if route == 'diagnostics/start':
                     manager.diagnostics.start(manager)
@@ -338,11 +346,11 @@ class BlueBridgeService:
             if route == 'capture/status': return {'capture': manager.request_json('CAPTURE_STATUS')}
             if route == 'config/export': return manager.export_config()
             if route == 'config/import': manager.import_config(p); return {'ok': True}
-            if route == 'firmware/releases': return {'release': bluebridge_release(manager.status().get('firmware', ''), force='force=1' in query)}
+            if route == 'firmware/releases': return {'release': _manager_release(manager, force='force=1' in query)}
             if route in ('firmware/inspect', 'firmware/download'):
                 manager.staged = None
                 if route.endswith('download'):
-                    release = bluebridge_release(manager.status().get('firmware', ''))
+                    release = _manager_release(manager)
                     data = download_bluebridge_release(release)
                 if not data or len(data) > 8 * 1024 * 1024: raise ValueError('Invalid firmware size')
                 info = _inspect_bluebridge_firmware(data, manager)
@@ -353,7 +361,7 @@ class BlueBridgeService:
             if route == 'firmware/cancel': manager.staged = None; return {'ok': True}
             if route == 'profile/tuning':
                 manager.request('PROFILE_TUNE', p['profile'], *[int(bool(p.get(k))) for k in ('invert_x','invert_y','invert_rx','invert_ry')], *[int(p[k]) for k in ('deadzone_left','deadzone_right','trigger_deadzone','turbo_rate_hz','turbo_mask')])
-                if not manager.status().get('multi_controller'):
+                if not manager.status().get('multi_controller') and bluebridge_feature(manager.hello, 'turbo'):
                     manager.request('PROFILE_TURBO_MODIFIER', p['profile'], p['turbo_modifier'])
                     manager.request('PROFILE_TURBO_CONTROL', p['profile'], int(p['turbo_enabled']), p['turbo_control_mode'], p['turbo_control_button'])
                 return {'ok': True}
