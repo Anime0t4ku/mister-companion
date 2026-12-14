@@ -24,7 +24,9 @@ def linux_usb_identity(node):
     path = Path(node).resolve()
     for parent in (path,) + tuple(path.parents):
         if (parent / 'idVendor').is_file():
-            return {'usb_path': str(parent), 'usb_serial': _read_device_text(parent / 'serial')}
+            return {'usb_path': str(parent), 'usb_serial': _read_device_text(parent / 'serial'),
+                    'usb_vid': int(_read_device_text(parent / 'idVendor'), 16),
+                    'usb_pid': int(_read_device_text(parent / 'idProduct'), 16)}
     return {}
 
 
@@ -47,10 +49,11 @@ if ($volume) {
   $id = $ports[0].PNPDeviceID
 }
 for ($i=0; $i -lt 12 -and $id; $i++) {
-  if ($id -match '^USB\\VID_[0-9A-F]{4}&PID_[0-9A-F]{4}\\' -and $id -notmatch '&MI_') {
+  $usb = [regex]::Match($id, '^USB\\VID_([0-9A-F]{4})&PID_([0-9A-F]{4})\\', 'IgnoreCase')
+  if ($usb.Success -and $id -notmatch '&MI_') {
     $locations = @(Get-PnpDeviceProperty -InstanceId $id -KeyName 'DEVPKEY_Device_LocationPaths' -ErrorAction SilentlyContinue)
     $location = if ($locations) { @($locations[0].Data)[0] } else { '' }
-    @{ usb_path=$location; usb_serial=($id -split '\\')[-1] } | ConvertTo-Json -Compress
+    @{ usb_path=$location; usb_serial=($id -split '\\')[-1]; usb_vid=[Convert]::ToInt32($usb.Groups[1].Value,16); usb_pid=[Convert]::ToInt32($usb.Groups[2].Value,16) } | ConvertTo-Json -Compress
     exit
   }
   $id = (Get-PnpDeviceProperty -InstanceId $id -KeyName 'DEVPKEY_Device_Parent').Data
@@ -75,8 +78,9 @@ def _mac_usb_identity(volume='', port=''):
     def walk(node, usb=None):
         if not isinstance(node, dict):
             return
-        if node.get('USB Serial Number'):
-            usb = {'usb_serial': str(node['USB Serial Number']), 'usb_path': str(node.get('locationID', ''))}
+        if node.get('USB Serial Number') or (node.get('idVendor') is not None and node.get('idProduct') is not None):
+            usb = {'usb_serial': str(node.get('USB Serial Number', '')), 'usb_path': str(node.get('locationID', '')),
+                   'usb_vid': node.get('idVendor'), 'usb_pid': node.get('idProduct')}
         if usb and ((port and port in (node.get('IOCalloutDevice'), node.get('IODialinDevice'))) or (disk and node.get('BSD Name') in (disk, disk + 's1'))):
             matches.append(usb)
         for child in node.get('IORegistryEntryChildren', []):
@@ -105,14 +109,21 @@ def connected_usb_identity(port, serial=''):
     return value
 
 
+def boot_family(text):
+    families = {value.upper() for value in re.findall(r'\b(RP2040|RP2350)\b', text, re.I)}
+    # The original RP2040 ROM uses RP2, not the literal chip name RP2040.
+    if re.search(r'^Board-ID:\s*RPI-RP2\s*$', text, re.I | re.M) or re.search(r'^Model:\s*Raspberry Pi RP2\s*$', text, re.I | re.M):
+        families.add('RP2040')
+    if len(families) != 1:
+        raise ValueError('Selected volume is not an unambiguous supported Pico BOOTSEL device')
+    return families.pop()
+
+
 def read_boot_target(volume):
     path = Path(volume)
     before = path.stat()
     text = (path / 'INFO_UF2.TXT').read_text(errors='replace')
-    match = re.search(r'\b(RP2040|RP2350)\b', text, re.I)
-    if not match:
-        raise ValueError('Selected volume is not a supported Pico BOOTSEL device')
-    family = match.group(1).upper()
+    family = boot_family(text)
     system = platform.system()
     if system == 'Linux':
         identity = linux_usb_identity('/sys/dev/block/%d:%d' % (os.major(before.st_dev), os.minor(before.st_dev)))
@@ -127,12 +138,17 @@ def read_boot_target(volume):
         raise RuntimeError('BOOTSEL volume changed while checking its identity')
     raw_serial = str(identity.get('usb_serial', ''))
     serial = normalized_usb_serial(raw_serial)
-    # A stable hardware serial is necessary: labels and mount paths are reusable.
-    verified = len(serial) >= 8 and len(set(serial)) > 1 and not (system == 'Windows' and '&' in raw_serial)
+    # RP2040 BOOTSEL uses a ROM-build serial, not the flash ID used by firmware.
+    # Require physical USB topology for that family; never trust a drive label alone.
+    if family == 'RP2040':
+        usb_ids = (identity.get('usb_vid'), identity.get('usb_pid'))
+        verified = bool(identity.get('usb_path')) and usb_ids in ((0x2e8a, 0x0003), (None, None))
+    else:
+        verified = len(serial) >= 8 and len(set(serial)) > 1 and not (system == 'Windows' and '&' in raw_serial)
     model = 'Pico W (Lite)' if family == 'RP2040' else 'Pico 2 W (Full)'
-    token = {'family': family, 'usb_serial': serial, 'usb_path': identity.get('usb_path', ''), 'info': text, 'volume_device': before.st_dev, 'volume_inode': before.st_ino}
+    token = {'family': family, 'usb_serial': serial, 'usb_path': identity.get('usb_path', ''), 'usb_vid': identity.get('usb_vid'), 'usb_pid': identity.get('usb_pid'), 'info': text, 'volume_device': before.st_dev, 'volume_inode': before.st_ino}
     fingerprint = hashlib.sha256(json.dumps(token, sort_keys=True).encode()).hexdigest()
-    return dict(identity, path=str(path), family=family, edition='lite' if family == 'RP2040' else 'full', usb_serial=serial, verified=verified, fingerprint=fingerprint, volume_device=before.st_dev, volume_inode=before.st_ino, label='%s — %s — USB %s' % (path, family, serial or 'identity unavailable'), model=model)
+    return dict(identity, path=str(path), family=family, edition='lite' if family == 'RP2040' else 'full', usb_serial=serial, verified=verified, fingerprint=fingerprint, volume_device=before.st_dev, volume_inode=before.st_ino, label='%s — %s — USB %s' % (path, family, serial or identity.get('usb_path') or 'identity unavailable'), model=model)
 
 
 def same_boot_target(expected, current):
@@ -140,10 +156,15 @@ def same_boot_target(expected, current):
 
 
 def boot_target_matches_adapter(target, adapter, firmware):
-    serial = normalized_usb_serial(adapter.get('usb_serial', ''))
-    if not target.get('verified') or target.get('family') != firmware.get('family') or not serial or serial != target.get('usb_serial'):
+    if not target.get('verified') or target.get('family') != firmware.get('family'):
         return False
     old_path, new_path = adapter.get('usb_path'), target.get('usb_path')
+    if target['family'] == 'RP2040':
+        # Serial changes across firmware/ROM modes and is shared by RP2040 units.
+        return bool(old_path and new_path and old_path == new_path)
+    serial = normalized_usb_serial(adapter.get('usb_serial', ''))
+    if not serial or serial != target.get('usb_serial'):
+        return False
     return not old_path or not new_path or old_path == new_path
 
 

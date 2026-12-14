@@ -61,6 +61,23 @@ def save_controller_output(manager, payload):
     return manager.request_json('CONTROLLER_OUTPUT_SET', payload['index'], payload['id'], payload['mode'])
 
 
+def save_controller_model(manager, payload):
+    if not isinstance(payload, dict):
+        raise ValueError('Invalid controller model settings')
+    for key, maximum in (('index', 7), ('id', 4294967295), ('model', 1)):
+        value = payload.get(key)
+        if type(value) is not int or not 0 <= value <= maximum:
+            raise ValueError('Invalid controller model ' + key)
+    if not bluebridge_feature(manager.request_json('HELLO'), 'controller_model_override'):
+        raise ValueError('Controller model selection requires BlueBridge firmware v2.1.1 or later.')
+    current = manager.request_json('CONTROLLER_MODEL_GET', payload['index'])
+    if current.get('id') != payload['id']:
+        raise ValueError('The selected controller changed. Refresh controllers and try again.')
+    if payload['model'] and current.get('model_override_available') is not True:
+        raise ValueError('Controller model selection is available only for generic X-Input or D-Input devices.')
+    return manager.request_json('CONTROLLER_MODEL_SET', payload['index'], payload['id'], payload['model'])
+
+
 def _manager_release(manager, force=False):
     status = manager.status()
     if not status.get('detected'):
@@ -279,15 +296,19 @@ class BlueBridgeService:
         route, _, query = path.partition('?')
         if self.host:
             response = requests.request('POST' if payload is not None or data is not None else 'GET', f'http://{self.host}:{REMOTE_DAEMON_PORT}/api/bluebridge/{path}', headers={'X-BlueBridge-Adapter': self.adapter_id, 'Content-Type': 'application/octet-stream' if data is not None else 'application/json'}, json=payload if data is None else None, data=data, timeout=150 if route.startswith('firmware/') else 20)
-            if route in ('touch-mouse', 'ds4-mouse', 'lightbar/palette', 'lightbar/controller', 'controllers/output') and response.status_code == 400:
+            if route in ('touch-mouse', 'ds4-mouse', 'lightbar/palette', 'lightbar/controller', 'controllers/output', 'controllers/model') and response.status_code == 400:
                 raise RuntimeError(response.json().get('message') or 'BlueBridge settings could not be saved')
             response.raise_for_status()
             result = response.json()
             if route == 'status' and isinstance(result.get('status'), dict):
                 try:
-                    result['status']['safe_firmware_updates'] = version_key(result.get('version', '0.0.0')) >= version_key('4.5.0')
+                    daemon_version = version_key(result.get('version', '0.0.0'))
+                    minimum = '4.6.0' if is_bluebridge_lite(result['status']) else '4.5.0'
+                    result['status']['safe_firmware_updates'] = daemon_version >= version_key(minimum)
+                    result['status']['controller_model_management'] = daemon_version >= version_key('4.6.0')
                 except ValueError:
                     result['status']['safe_firmware_updates'] = False
+                    result['status']['controller_model_management'] = False
             if result.get('ok') is False:
                 raise RuntimeError(result.get('message', 'BlueBridge request failed'))
             return result
@@ -336,6 +357,9 @@ class BlueBridgeService:
                 raise RuntimeError('Adapter restarted. Refresh adapters to reconnect.')
             if route in ('touch-mouse', 'ds4-mouse', 'lightbar/palette', 'lightbar/controller'):
                 return self.save_ds4_settings(manager, route, p)
+            if route == 'controllers/model':
+                if payload is None: raise ValueError('Controller model settings require POST')
+                return {'settings': save_controller_model(manager, p)}
             if route == 'controllers/output':
                 if payload is None: raise ValueError('Controller output settings require POST')
                 return {'settings': save_controller_output(manager, p)}

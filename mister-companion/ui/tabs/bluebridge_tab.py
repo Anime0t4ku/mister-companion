@@ -393,6 +393,23 @@ class BlueBridgeTab(QWidget):
         self.close_controller_button = self.button(profile_header, 'Close Controller', self.close_managed_controller)
         self.close_controller_button.hide()
         profile_layout.addLayout(profile_header)
+        self.controller_model_group = QGroupBox('Controller Model')
+        model_layout = QVBoxLayout(self.controller_model_group)
+        note = QLabel('Automatic keeps the default mapping. Select a preset to use a different controller layout. Saving a changed preset disconnects this controller. Turn it back on to apply the change.')
+        note.setWordWrap(True)
+        model_layout.addWidget(note)
+        model_row = QHBoxLayout()
+        self.controller_model = QComboBox()
+        self.controller_model.addItem('Automatic', 0)
+        self.controller_model.addItem('Brawler64 NSO Edition', 1)
+        model_row.addWidget(self.controller_model, 1)
+        self.controller_model_save = self.button(model_row, 'Save model', self.save_controller_model)
+        model_layout.addLayout(model_row)
+        profile_layout.addWidget(self.controller_model_group)
+        self.controller_model_group.hide()
+        self.controller_model_target = None
+        self.controller_model_saved = 0
+
         self.output_override_group = QGroupBox('Controller USB output override')
         override_layout = QVBoxLayout(self.output_override_group)
         override_note = QLabel('Apply this output when this controller connects. Default uses the adapter output. Only MiSTer supports multiple controllers; other overrides use this controller alone. Saving applies on the next connection.')
@@ -713,7 +730,7 @@ class BlueBridgeTab(QWidget):
         previous = self.status_data
         controllers_changed = controllers != self.controllers_data
         self.controllers_data = controllers
-        changed = any(previous.get(key) != status.get(key) for key in ('connected', 'controller', 'controller_name', 'profile', 'firmware', 'detected'))
+        changed = any(previous.get(key) != status.get(key) for key in ('connected', 'controller_connected', 'button_capabilities', 'controller', 'controller_name', 'profile', 'firmware', 'detected'))
         if status != previous or controllers_changed: self.render_status(status)
         if (changed or controllers_changed) and status.get('detected'): self.defer(self.load_all)
         elif not status.get('detected'): self.defer(self.refresh)
@@ -866,6 +883,7 @@ class BlueBridgeTab(QWidget):
         selected = next((c for c in controllers.get('controllers', []) if c.get('index') == profiles.get('controller_index')), {})
         self.profile_panel.setTitle(selected.get('name', 'Controller') + ' Profiles')
         self.render_output_override(selected)
+        self.render_controller_model(selected)
         self.profile_state.setText('Connected controller' if selected.get('connected') else 'Paired · Offline — stored settings remain editable')
         self.close_controller_button.setVisible(bool(profile) and self.managed_controller is not None and not selected.get('connected'))
         self.profile_buttons['Activate'].setVisible(bool(selected.get('connected')))
@@ -876,6 +894,45 @@ class BlueBridgeTab(QWidget):
             self.render_firmware_release(self.online_release)
         self.pages.setVisible(bool(status.get('detected')))
         self.message.setText('MC BlueBridge connected via ' + ('Remote' if self.service.host else 'USB'))
+
+    def render_controller_model(self, controller):
+        available = (bluebridge_feature(self.status_data, 'controller_model_override')
+                     and bool(controller) and controller.get('model_override_available') is True
+                     and (not getattr(self.service, 'host', '') or self.status_data.get('controller_model_management') is True))
+        self.controller_model_group.setVisible(available)
+        if not available:
+            self.controller_model_target = None
+            return
+        target = (self.service, self.service.adapter_id, controller['index'], controller['id'])
+        saved = int(controller.get('model_override', 0))
+        automatic = 'Xbox Controller' if controller.get('automatic_kind') == 32 else 'Generic Gamepad'
+        self.controller_model.setItemText(0, 'Automatic (' + automatic + ')')
+        if target != self.controller_model_target or self.controller_model.currentData() == self.controller_model_saved:
+            self.controller_model.setCurrentIndex(self.controller_model.findData(saved))
+        self.controller_model_target, self.controller_model_saved = target, saved
+
+    def save_controller_model(self, target=None, model=None):
+        target = target or self.controller_model_target
+        if model is None:
+            model = self.controller_model.currentData()
+        if not target or target != self.controller_model_target or model is None:
+            return
+        if self.worker:
+            if self.worker_quiet:
+                self.defer(lambda: self.save_controller_model(target, model))
+            return
+        service, adapter_id, index, controller_id = target
+        def save():
+            if self.service is not service or service.adapter_id != adapter_id:
+                raise RuntimeError('Selected adapter changed. Reopen the controller settings.')
+            return service.api('controllers/model', {'index': index, 'id': controller_id, 'model': model})
+        def saved(result):
+            if self.controller_model_target == target:
+                self.controller_model_saved = model
+            requested = result.get('settings', {}).get('disconnect_requested', False)
+            self.message.setText('Controller model saved. Disconnecting the controller; turn it back on to apply the layout.' if requested else 'Controller model saved. It will apply on the next controller connection.')
+            self.defer(self.load_all)
+        self.run(save, saved)
 
     def render_output_override(self, controller):
         supported = bluebridge_feature(self.status_data, 'controller_output_override')
@@ -1187,7 +1244,7 @@ class BlueBridgeTab(QWidget):
 
     def physical_buttons(self):
         mask = int(self.profiles_data.get('capabilities', {}).get('buttons', 67108863))
-        if self.status_data.get('connected') and self.profiles_data.get('controller_index') == self.controllers_data.get('connected_index') and self.status_data.get('button_capabilities'): mask &= int(self.status_data['button_capabilities'])
+        if self.status_data.get('controller_connected', self.status_data.get('connected', False)) and self.profiles_data.get('controller_index') == self.controllers_data.get('connected_index') and self.status_data.get('button_capabilities'): mask &= int(self.status_data['button_capabilities'])
         return [(i, name) for i, name in enumerate(self.labels()) if mask & (1 << i)]
 
     def clear_layout(self, layout):
@@ -1695,7 +1752,7 @@ class BlueBridgeTab(QWidget):
 
     def check_firmware_release(self):
         if self.service and self.service.host and not self.status_data.get('safe_firmware_updates', False):
-            self.message.setText('Update Companion Remote to v4.5.0 before installing BlueBridge firmware.'); return
+            self.message.setText('Update Companion Remote to ' + ('v4.6.0' if is_bluebridge_lite(self.status_data) else 'v4.5.0') + ' before installing BlueBridge firmware.'); return
         if not self.service: return
         self.latest_label.setText('Checking for updates…')
         self.download_button.setEnabled(False)
@@ -1715,7 +1772,7 @@ class BlueBridgeTab(QWidget):
 
     def update_firmware(self, online):
         if self.service and self.service.host and not self.status_data.get('safe_firmware_updates', False):
-            self.message.setText('Update Companion Remote to v4.5.0 before installing BlueBridge firmware.'); return
+            self.message.setText('Update Companion Remote to ' + ('v4.6.0' if is_bluebridge_lite(self.status_data) else 'v4.5.0') + ' before installing BlueBridge firmware.'); return
         if online:
             if not self.online_release.get('available'): return
             self.staged_firmware = None
@@ -1767,7 +1824,7 @@ class BlueBridgeTab(QWidget):
 
     def install_staged_firmware(self):
         if self.service and self.service.host and not self.status_data.get('safe_firmware_updates', False):
-            self.message.setText('Update Companion Remote to v4.5.0 before installing BlueBridge firmware.'); return
+            self.message.setText('Update Companion Remote to ' + ('v4.6.0' if is_bluebridge_lite(self.status_data) else 'v4.5.0') + ' before installing BlueBridge firmware.'); return
         if not self.staged_firmware: return
         info = self.staged_firmware
         configuration = self.configuration.currentData()
