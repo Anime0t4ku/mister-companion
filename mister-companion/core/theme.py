@@ -179,32 +179,32 @@ def custom_theme_roles(theme: dict) -> dict:
     dark = is_dark_color(background)
 
     if dark:
-        surface_alt = mix_colors(surface, text, 0.08)
+        surface_alt = mix_colors(surface, text, 0.025)
         input_bg = mix_colors(background, surface, 0.45)
-        button_bg = mix_colors(surface, accent, 0.18)
-        button_hover = mix_colors(surface, accent, 0.30)
-        button_pressed = mix_colors(surface, accent, 0.48)
-        border = mix_colors(surface, text, 0.18)
+        button_bg = mix_colors(surface, text, 0.055)
+        button_hover = mix_colors(surface, accent, 0.16)
+        button_pressed = mix_colors(surface, accent, 0.24)
+        border = mix_colors(surface, text, 0.14)
         border_soft = mix_colors(surface, text, 0.10)
         muted_text = mix_colors(text, background, 0.45)
         disabled_bg = mix_colors(background, surface, 0.55)
         selected_soft = mix_colors(surface, accent, 0.32)
         scrollbar_bg = mix_colors(background, surface, 0.65)
-        scrollbar_handle = mix_colors(surface, accent, 0.45)
+        scrollbar_handle = mix_colors(surface, text, 0.30)
         tooltip_bg = surface_alt
     else:
-        surface_alt = mix_colors(surface, accent, 0.10)
+        surface_alt = mix_colors(surface, background, 0.28)
         input_bg = surface
-        button_bg = mix_colors(surface, accent, 0.16)
-        button_hover = mix_colors(surface, accent, 0.26)
-        button_pressed = mix_colors(surface, accent, 0.40)
-        border = mix_colors(surface, accent, 0.32)
-        border_soft = mix_colors(surface, accent, 0.20)
+        button_bg = mix_colors(surface, background, 0.60)
+        button_hover = mix_colors(surface, accent, 0.10)
+        button_pressed = mix_colors(surface, accent, 0.18)
+        border = mix_colors(surface, text, 0.18)
+        border_soft = mix_colors(surface, text, 0.10)
         muted_text = mix_colors(text, background, 0.45)
         disabled_bg = mix_colors(surface, background, 0.55)
         selected_soft = mix_colors(surface, accent, 0.20)
         scrollbar_bg = mix_colors(surface, accent, 0.14)
-        scrollbar_handle = mix_colors(surface, accent, 0.45)
+        scrollbar_handle = mix_colors(surface, text, 0.30)
         tooltip_bg = surface
 
     return {
@@ -229,6 +229,7 @@ def custom_theme_roles(theme: dict) -> dict:
         "scrollbar_handle": color_hex(scrollbar_handle),
         "tooltip_bg": color_hex(tooltip_bg),
         "bright_text": theme.get("error", "#ff7a7a" if dark else "#ef4444"),
+        "warning": theme.get("warning", "#efbd58" if dark else "#8a5600"),
         "is_dark": dark,
     }
 
@@ -247,6 +248,10 @@ def custom_palette(theme: dict) -> QPalette:
     palette.setColor(QPalette.ColorRole.Button, QColor(roles["button_bg"]))
     palette.setColor(QPalette.ColorRole.ButtonText, QColor(roles["text"]))
     palette.setColor(QPalette.ColorRole.BrightText, QColor(roles["bright_text"]))
+    palette.setColor(QPalette.ColorRole.Mid, QColor(roles["border"]))
+    palette.setColor(QPalette.ColorRole.Dark, QColor(roles["border"]))
+    palette.setColor(QPalette.ColorRole.Light, QColor(roles["surface_alt"]))
+    palette.setColor(QPalette.ColorRole.PlaceholderText, QColor(roles["muted_text"]))
     palette.setColor(QPalette.ColorRole.Link, QColor(roles["accent"]))
     palette.setColor(QPalette.ColorRole.Highlight, QColor(roles["accent"]))
     palette.setColor(QPalette.ColorRole.HighlightedText, QColor(roles["selected_text"]))
@@ -267,7 +272,7 @@ def theme_accent_color(mode: str) -> str:
         if theme:
             return theme["accent"]
     resolved_mode = resolve_theme_mode(mode)
-    return "#7c3aed" if resolved_mode == "light" else "#8b5cf6"
+    return LIGHT_THEME["accent"] if resolved_mode == "light" else DARK_THEME["accent"]
 
 
 def theme_text_color(mode: str) -> str:
@@ -277,7 +282,7 @@ def theme_text_color(mode: str) -> str:
         if theme:
             return theme["text"]
     resolved_mode = resolve_theme_mode(mode)
-    return "#1f1630" if resolved_mode == "light" else "#f2ecff"
+    return LIGHT_THEME["text"] if resolved_mode == "light" else DARK_THEME["text"]
 
 
 def theme_logo_mode(mode: str) -> str:
@@ -316,7 +321,7 @@ def platform_base_font_point_size() -> float:
     if platform.system() == "Darwin":
         return 10.0
 
-    return 9.0
+    return 10.0
 
 
 def scaled_font_point_size(ui_scale_percent=100) -> float:
@@ -373,1084 +378,37 @@ def linux_button_width_fix(ui_scale_percent=100) -> str:
     return ""
 
 
+# Built-in and user-created themes share the same color-role engine.
+LIGHT_THEME = {
+    "background": "#f4f5f8",
+    "surface": "#ffffff",
+    "accent": "#7544c7",
+    "text": "#20232d",
+    "error": "#c43a47",
+}
+DARK_THEME = {
+    "background": "#13151b",
+    "surface": "#1c1f28",
+    "accent": "#ab83f5",
+    "text": "#edf0f6",
+    "error": "#ff8896",
+}
+
+
 def make_light_palette() -> QPalette:
-    palette = QPalette()
-
-    window = QColor("#f7f3ff")
-    panel = QColor("#ffffff")
-    panel_alt = QColor("#f0e8ff")
-    text = QColor("#1f1630")
-    accent = QColor("#7c3aed")
-    accent_soft = QColor("#ede4ff")
-    disabled = QColor("#a8a0b8")
-
-    palette.setColor(QPalette.ColorRole.Window, window)
-    palette.setColor(QPalette.ColorRole.WindowText, text)
-    palette.setColor(QPalette.ColorRole.Base, panel)
-    palette.setColor(QPalette.ColorRole.AlternateBase, panel_alt)
-    palette.setColor(QPalette.ColorRole.ToolTipBase, QColor("#ffffff"))
-    palette.setColor(QPalette.ColorRole.ToolTipText, text)
-    palette.setColor(QPalette.ColorRole.Text, text)
-    palette.setColor(QPalette.ColorRole.Button, accent_soft)
-    palette.setColor(QPalette.ColorRole.ButtonText, text)
-    palette.setColor(QPalette.ColorRole.BrightText, QColor("#ef4444"))
-    palette.setColor(QPalette.ColorRole.Link, accent)
-    palette.setColor(QPalette.ColorRole.Highlight, accent)
-    palette.setColor(QPalette.ColorRole.HighlightedText, QColor("#ffffff"))
-
-    palette.setColor(QPalette.ColorGroup.Disabled, QPalette.ColorRole.Text, disabled)
-    palette.setColor(QPalette.ColorGroup.Disabled, QPalette.ColorRole.ButtonText, disabled)
-    palette.setColor(QPalette.ColorGroup.Disabled, QPalette.ColorRole.WindowText, disabled)
-    palette.setColor(QPalette.ColorGroup.Disabled, QPalette.ColorRole.Base, QColor("#f3eefc"))
-    palette.setColor(QPalette.ColorGroup.Disabled, QPalette.ColorRole.Button, QColor("#eee8f7"))
-
-    return palette
+    return custom_palette(LIGHT_THEME)
 
 
 def make_dark_palette() -> QPalette:
-    palette = QPalette()
-
-    window = QColor("#120f1c")
-    panel = QColor("#1b1628")
-    panel_alt = QColor("#251f35")
-    text = QColor("#f2ecff")
-    disabled = QColor("#8d829e")
-    accent = QColor("#8b5cf6")
-
-    palette.setColor(QPalette.ColorRole.Window, window)
-    palette.setColor(QPalette.ColorRole.WindowText, text)
-    palette.setColor(QPalette.ColorRole.Base, panel)
-    palette.setColor(QPalette.ColorRole.AlternateBase, panel_alt)
-    palette.setColor(QPalette.ColorRole.ToolTipBase, QColor("#251f35"))
-    palette.setColor(QPalette.ColorRole.ToolTipText, text)
-    palette.setColor(QPalette.ColorRole.Text, text)
-    palette.setColor(QPalette.ColorRole.Button, QColor("#2b2340"))
-    palette.setColor(QPalette.ColorRole.ButtonText, text)
-    palette.setColor(QPalette.ColorRole.BrightText, QColor("#ff7a7a"))
-    palette.setColor(QPalette.ColorRole.Link, QColor("#c4b5fd"))
-    palette.setColor(QPalette.ColorRole.Highlight, accent)
-    palette.setColor(QPalette.ColorRole.HighlightedText, QColor("#ffffff"))
-
-    palette.setColor(QPalette.ColorGroup.Disabled, QPalette.ColorRole.Text, disabled)
-    palette.setColor(QPalette.ColorGroup.Disabled, QPalette.ColorRole.ButtonText, disabled)
-    palette.setColor(QPalette.ColorGroup.Disabled, QPalette.ColorRole.WindowText, disabled)
-    palette.setColor(QPalette.ColorGroup.Disabled, QPalette.ColorRole.Base, QColor("#171322"))
-    palette.setColor(QPalette.ColorGroup.Disabled, QPalette.ColorRole.Button, QColor("#211b30"))
-
-    return palette
+    return custom_palette(DARK_THEME)
 
 
 def light_stylesheet(ui_scale_percent=100) -> str:
-    combo_arrow_path = qss_url(COMBO_ARROW_DARK_PATH)
-    spin_up_path = qss_url(SPIN_UP_DARK_PATH)
-    spin_down_path = qss_url(SPIN_DOWN_DARK_PATH)
-    linux_button_fix = linux_button_width_fix(ui_scale_percent)
-    base_font_rule = qss_base_font_rule(ui_scale_percent)
-    s = make_scaler(ui_scale_percent)
-
-    return f"""
-    QWidget {{
-        {base_font_rule}
-        background-color: #f7f3ff;
-        color: #1f1630;
-        selection-background-color: #7c3aed;
-        selection-color: #ffffff;
-    }}
-
-    QMainWindow {{
-        background-color: #f7f3ff;
-    }}
-
-    QLabel {{
-        background: transparent;
-        color: #1f1630;
-    }}
-
-    QTabWidget::pane {{
-        border: {s(1)}px solid #d8c7f5;
-        border-radius: {s(12)}px;
-        background-color: #ffffff;
-        top: -1px;
-    }}
-
-    QTabBar::tab {{
-        background-color: #eee6fb;
-        color: #5d5270;
-        border: {s(1)}px solid #d8c7f5;
-        border-bottom: none;
-        padding: {s(7)}px {s(9)}px;
-        margin-right: {s(1)}px;
-        border-top-left-radius: {s(9)}px;
-        border-top-right-radius: {s(9)}px;
-        font-weight: 600;
-    }}
-
-    QTabBar::tab:selected {{
-        background-color: #ffffff;
-        color: #5b21b6;
-        border-color: #b794f4;
-    }}
-
-    QTabBar::tab:hover:!selected {{
-        background-color: #e7dcfb;
-        color: #6d28d9;
-    }}
-
-    QTabBar::tab:disabled {{
-        color: #aaa1b8;
-        background-color: #eee8f7;
-    }}
-
-    QTabWidget[overlayMode="true"]::pane {{
-        top: 0px;
-    }}
-
-    QFrame#OverlayMenuPanel {{
-        background-color: #ffffff;
-        border: none;
-        border-right: {s(1)}px solid #d8c7f5;
-        border-radius: 0px;
-    }}
-
-    QGroupBox {{
-        background-color: #ffffff;
-        border: {s(1)}px solid #d8c7f5;
-        border-radius: {s(12)}px;
-        margin-top: {s(14)}px;
-        padding: {s(12)}px;
-        font-weight: 700;
-        color: #3b275f;
-    }}
-
-    QGroupBox QWidget {{
-        background-color: transparent;
-    }}
-
-    QGroupBox::title {{
-        subcontrol-origin: margin;
-        subcontrol-position: top left;
-        left: {s(12)}px;
-        padding: 0 {s(6)}px;
-        background-color: #ffffff;
-        color: #6d28d9;
-    }}
-
-    QFrame {{
-        background-color: transparent;
-        border: none;
-    }}
-
-    QCheckBox {{
-        background: transparent;
-        color: #1f1630;
-        spacing: {s(8)}px;
-    }}
-
-    QCheckBox::indicator {{
-        width: {s(16)}px;
-        height: {s(16)}px;
-        border-radius: {s(4)}px;
-        border: {s(2)}px solid #8b5cf6;
-        background-color: #ffffff;
-    }}
-
-    QCheckBox::indicator:hover {{
-        border: {s(2)}px solid #6d28d9;
-        background-color: #f3edff;
-    }}
-
-    QCheckBox::indicator:checked {{
-        border: {s(2)}px solid #7c3aed;
-        background-color: #7c3aed;
-        image: none;
-    }}
-
-    QCheckBox::indicator:checked:hover {{
-        border: {s(2)}px solid #5b21b6;
-        background-color: #6d28d9;
-    }}
-
-    QCheckBox::indicator:disabled {{
-        border: {s(2)}px solid #cfc4dd;
-        background-color: #eee8f7;
-    }}
-
-    QCheckBox::indicator:checked:disabled {{
-        border: {s(2)}px solid #b8a7cf;
-        background-color: #b8a7cf;
-    }}
-
-    QRadioButton {{
-        background: transparent;
-        color: #1f1630;
-        spacing: {s(8)}px;
-    }}
-
-    QRadioButton::indicator {{
-        width: {s(16)}px;
-        height: {s(16)}px;
-        border-radius: {s(8)}px;
-        border: {s(2)}px solid #8b5cf6;
-        background-color: #ffffff;
-    }}
-
-    QRadioButton::indicator:hover {{
-        border: {s(2)}px solid #6d28d9;
-        background-color: #f3edff;
-    }}
-
-    QRadioButton::indicator:checked {{
-        border: {s(2)}px solid #7c3aed;
-        background-color: #7c3aed;
-    }}
-
-    QRadioButton::indicator:checked:hover {{
-        border: {s(2)}px solid #5b21b6;
-        background-color: #6d28d9;
-    }}
-
-    QRadioButton::indicator:disabled {{
-        border: {s(2)}px solid #cfc4dd;
-        background-color: #eee8f7;
-    }}
-
-    QRadioButton::indicator:checked:disabled {{
-        border: {s(2)}px solid #b8a7cf;
-        background-color: #b8a7cf;
-    }}
-
-    QPushButton {{
-        background-color: #ede4ff;
-        color: #2f1b4c;
-        border: {s(1)}px solid #c9b2ef;
-        border-radius: {s(9)}px;
-        padding: {s(7)}px {s(12)}px;
-        font-weight: 600;
-    }}
-
-    QPushButton:hover {{
-        background-color: #e0d0ff;
-        border-color: #a78bfa;
-        color: #4c1d95;
-    }}
-
-    QPushButton#PrimaryAction,
-    QPushButton#CategoryButton:checked {{
-        background-color: #7c3aed;
-        color: #ffffff;
-        border-color: #7c3aed;
-        font-weight: 700;
-    }}
-
-    QPushButton#PrimaryAction:hover,
-    QPushButton#CategoryButton:checked:hover {{
-        background-color: #6d28d9;
-        color: #ffffff;
-        border-color: #5b21b6;
-    }}
-
-    QPushButton#PrimaryAction:pressed,
-    QPushButton#CategoryButton:checked:pressed {{
-        background-color: #5b21b6;
-        color: #ffffff;
-        border-color: #4c1d95;
-    }}
-
-    QPushButton#PrimaryAction:disabled {{
-        background-color: #b8a7cf;
-        color: #eee8f7;
-        border-color: #b8a7cf;
-    }}
-
-    QPushButton:pressed {{
-        background-color: #c4b5fd;
-        border-color: #7c3aed;
-    }}
-
-    QPushButton:disabled {{
-        background-color: #eee8f7;
-        color: #aaa1b8;
-        border-color: #ded4ee;
-    }}
-
-    QLineEdit,
-    QTextEdit,
-    QPlainTextEdit,
-    QSpinBox,
-    QDoubleSpinBox,
-    QDateEdit,
-    QTimeEdit,
-    QDateTimeEdit {{
-        background-color: #ffffff;
-        color: #1f1630;
-        border: {s(1)}px solid #cdbbef;
-        border-radius: {s(8)}px;
-        padding: {s(6)}px;
-        selection-background-color: #7c3aed;
-        selection-color: #ffffff;
-    }}
-
-    QLineEdit:focus,
-    QTextEdit:focus,
-    QPlainTextEdit:focus,
-    QSpinBox:focus,
-    QDoubleSpinBox:focus,
-    QDateEdit:focus,
-    QTimeEdit:focus,
-    QDateTimeEdit:focus {{
-        border: {s(1)}px solid #8b5cf6;
-        background-color: #ffffff;
-    }}
-
-    QLineEdit:disabled,
-    QTextEdit:disabled,
-    QPlainTextEdit:disabled {{
-        background-color: #f0e8ff;
-        color: #aaa1b8;
-        border-color: #ded4ee;
-    }}
-
-    QSpinBox,
-    QDoubleSpinBox {{
-        padding-right: {s(32)}px;
-    }}
-
-    QSpinBox::up-button,
-    QDoubleSpinBox::up-button {{
-        subcontrol-origin: border;
-        subcontrol-position: top right;
-        width: {s(26)}px;
-        border: none;
-        border-left: {s(1)}px solid #d8c7f5;
-        border-top-right-radius: {s(8)}px;
-        background-color: transparent;
-    }}
-
-    QSpinBox::down-button,
-    QDoubleSpinBox::down-button {{
-        subcontrol-origin: border;
-        subcontrol-position: bottom right;
-        width: {s(26)}px;
-        border: none;
-        border-left: {s(1)}px solid #d8c7f5;
-        border-bottom-right-radius: {s(8)}px;
-        background-color: transparent;
-    }}
-
-    QSpinBox::up-button:hover,
-    QDoubleSpinBox::up-button:hover,
-    QSpinBox::down-button:hover,
-    QDoubleSpinBox::down-button:hover {{
-        background-color: #ede4ff;
-    }}
-
-    QSpinBox::up-arrow,
-    QDoubleSpinBox::up-arrow {{
-        image: url("{spin_up_path}");
-        width: {s(10)}px;
-        height: {s(10)}px;
-    }}
-
-    QSpinBox::down-arrow,
-    QDoubleSpinBox::down-arrow {{
-        image: url("{spin_down_path}");
-        width: {s(10)}px;
-        height: {s(10)}px;
-    }}
-
-    QSpinBox::up-arrow:disabled,
-    QDoubleSpinBox::up-arrow:disabled,
-    QSpinBox::down-arrow:disabled,
-    QDoubleSpinBox::down-arrow:disabled {{
-        image: none;
-    }}
-
-    QComboBox {{
-        background-color: #ffffff;
-        color: #1f1630;
-        border: {s(1)}px solid #cdbbef;
-        border-radius: {s(8)}px;
-        padding: {s(6)}px {s(34)}px {s(6)}px {s(8)}px;
-        font-weight: 600;
-        min-height: {s(22)}px;
-    }}
-
-    QComboBox:hover {{
-        border-color: #a78bfa;
-    }}
-
-    QComboBox:focus {{
-        border-color: #8b5cf6;
-    }}
-
-    QComboBox:disabled {{
-        background-color: #f0e8ff;
-        color: #aaa1b8;
-        border-color: #ded4ee;
-    }}
-
-    QComboBox::drop-down {{
-        subcontrol-origin: padding;
-        subcontrol-position: top right;
-        width: {s(28)}px;
-        border: none;
-        border-left: {s(1)}px solid #d8c7f5;
-        border-top-right-radius: {s(8)}px;
-        border-bottom-right-radius: {s(8)}px;
-        background-color: transparent;
-    }}
-
-    QComboBox::drop-down:hover {{
-        background-color: #ede4ff;
-    }}
-
-    QComboBox::down-arrow {{
-        image: url("{combo_arrow_path}");
-        width: {s(12)}px;
-        height: {s(12)}px;
-        margin-right: {s(8)}px;
-    }}
-
-    QComboBox::down-arrow:disabled {{
-        image: url("{combo_arrow_path}");
-        opacity: 0.45;
-    }}
-
-    QComboBox QAbstractItemView {{
-        background-color: #ffffff;
-        color: #1f1630;
-        border: {s(1)}px solid #cdbbef;
-        selection-background-color: #ede4ff;
-        selection-color: #4c1d95;
-        outline: none;
-        padding: {s(4)}px;
-    }}
-
-    QListWidget,
-    QTreeWidget,
-    QTableWidget,
-    QTableView,
-    QTreeView {{
-        background-color: #ffffff;
-        alternate-background-color: #f3edff;
-        color: #1f1630;
-        border: {s(1)}px solid #d8c7f5;
-        border-radius: {s(10)}px;
-        gridline-color: #e4d8f8;
-        selection-background-color: #ede4ff;
-        selection-color: #4c1d95;
-    }}
-
-    QHeaderView::section {{
-        background-color: #eee6fb;
-        color: #3b275f;
-        border: none;
-        border-right: {s(1)}px solid #d8c7f5;
-        border-bottom: {s(1)}px solid #d8c7f5;
-        padding: {s(6)}px;
-        font-weight: 700;
-    }}
-
-    QScrollArea {{
-        background: transparent;
-        border: none;
-    }}
-
-    QScrollBar:vertical {{
-        background: #eee6fb;
-        width: {s(12)}px;
-        margin: 0;
-        border-radius: {s(6)}px;
-    }}
-
-    QScrollBar::handle:vertical {{
-        background: #b794f4;
-        min-height: {s(24)}px;
-        border-radius: {s(6)}px;
-    }}
-
-    QScrollBar::handle:vertical:hover {{
-        background: #8b5cf6;
-    }}
-
-    QScrollBar::add-line:vertical,
-    QScrollBar::sub-line:vertical {{
-        height: 0;
-    }}
-
-    QScrollBar:horizontal {{
-        background: #eee6fb;
-        height: {s(12)}px;
-        margin: 0;
-        border-radius: {s(6)}px;
-    }}
-
-    QScrollBar::handle:horizontal {{
-        background: #b794f4;
-        min-width: {s(24)}px;
-        border-radius: {s(6)}px;
-    }}
-
-    QScrollBar::handle:horizontal:hover {{
-        background: #8b5cf6;
-    }}
-
-    QScrollBar::add-line:horizontal,
-    QScrollBar::sub-line:horizontal {{
-        width: 0;
-    }}
-
-    QMenuBar {{
-        background-color: #f7f3ff;
-        color: #1f1630;
-    }}
-
-    QMenuBar::item:selected {{
-        background-color: #ede4ff;
-        color: #4c1d95;
-    }}
-
-    QMenu {{
-        background-color: #ffffff;
-        color: #1f1630;
-        border: {s(1)}px solid #d8c7f5;
-    }}
-
-    QMenu::item:selected {{
-        background-color: #ede4ff;
-        color: #4c1d95;
-    }}
-
-    QProgressBar {{
-        background-color: #eee6fb;
-        color: #1f1630;
-        border: {s(1)}px solid #d8c7f5;
-        border-radius: {s(8)}px;
-        text-align: center;
-        font-weight: 600;
-    }}
-
-    QProgressBar::chunk {{
-        background-color: #8b5cf6;
-        border-radius: {s(7)}px;
-    }}
-
-    QToolTip {{
-        background-color: #ffffff;
-        color: #1f1630;
-        border: {s(1)}px solid #cdbbef;
-        padding: {s(6)}px;
-    }}
-
-    {linux_button_fix}
-    """
+    return custom_stylesheet(LIGHT_THEME, ui_scale_percent)
 
 
 def dark_stylesheet(ui_scale_percent=100) -> str:
-    combo_arrow_path = qss_url(COMBO_ARROW_LIGHT_PATH)
-    spin_up_path = qss_url(SPIN_UP_LIGHT_PATH)
-    spin_down_path = qss_url(SPIN_DOWN_LIGHT_PATH)
-    linux_button_fix = linux_button_width_fix(ui_scale_percent)
-    base_font_rule = qss_base_font_rule(ui_scale_percent)
-    s = make_scaler(ui_scale_percent)
-
-    return f"""
-    QWidget {{
-        {base_font_rule}
-        background-color: #120f1c;
-        color: #f2ecff;
-        selection-background-color: #8b5cf6;
-        selection-color: #ffffff;
-    }}
-
-    QMainWindow {{
-        background-color: #120f1c;
-    }}
-
-    QLabel {{
-        background: transparent;
-        color: #f2ecff;
-    }}
-
-    QTabWidget::pane {{
-        border: {s(1)}px solid #34294b;
-        border-radius: {s(12)}px;
-        background-color: #1b1628;
-        top: -1px;
-    }}
-
-    QTabBar::tab {{
-        background-color: #1a1526;
-        color: #a99cbd;
-        border: {s(1)}px solid #34294b;
-        border-bottom: none;
-        padding: {s(7)}px {s(9)}px;
-        margin-right: {s(1)}px;
-        border-top-left-radius: {s(9)}px;
-        border-top-right-radius: {s(9)}px;
-        font-weight: 600;
-    }}
-
-    QTabBar::tab:selected {{
-        background-color: #251f35;
-        color: #f5f0ff;
-        border-color: #8b5cf6;
-    }}
-
-    QTabBar::tab:hover:!selected {{
-        background-color: #211b30;
-        color: #d8ccff;
-        border-color: #6d54a8;
-    }}
-
-    QTabBar::tab:disabled {{
-        color: #5f536f;
-        background-color: #171322;
-    }}
-
-    QTabWidget[overlayMode="true"]::pane {{
-        top: 0px;
-    }}
-
-    QFrame#OverlayMenuPanel {{
-        background-color: #1b1628;
-        border: none;
-        border-right: {s(1)}px solid #34294b;
-        border-radius: 0px;
-    }}
-
-    QGroupBox {{
-        background-color: #1b1628;
-        border: {s(1)}px solid #34294b;
-        border-radius: {s(12)}px;
-        margin-top: {s(14)}px;
-        padding: {s(12)}px;
-        font-weight: 700;
-        color: #f2ecff;
-    }}
-
-    QGroupBox QWidget {{
-        background-color: transparent;
-    }}
-
-    QGroupBox::title {{
-        subcontrol-origin: margin;
-        subcontrol-position: top left;
-        left: {s(12)}px;
-        padding: 0 {s(6)}px;
-        background-color: #1b1628;
-        color: #c4b5fd;
-    }}
-
-    QFrame {{
-        background-color: transparent;
-        border: none;
-    }}
-
-    QCheckBox {{
-        background: transparent;
-        color: #f2ecff;
-        spacing: {s(8)}px;
-    }}
-
-    QCheckBox::indicator {{
-        width: {s(16)}px;
-        height: {s(16)}px;
-        border-radius: {s(4)}px;
-        border: {s(2)}px solid #8b5cf6;
-        background-color: #171322;
-    }}
-
-    QCheckBox::indicator:hover {{
-        border: {s(2)}px solid #c4b5fd;
-        background-color: #211b30;
-    }}
-
-    QCheckBox::indicator:checked {{
-        border: {s(2)}px solid #8b5cf6;
-        background-color: #8b5cf6;
-        image: none;
-    }}
-
-    QCheckBox::indicator:checked:hover {{
-        border: {s(2)}px solid #c4b5fd;
-        background-color: #a78bfa;
-    }}
-
-    QCheckBox::indicator:disabled {{
-        border: {s(2)}px solid #3b3151;
-        background-color: #211b30;
-    }}
-
-    QCheckBox::indicator:checked:disabled {{
-        border: {s(2)}px solid #4a3b68;
-        background-color: #4a3b68;
-    }}
-
-    QRadioButton {{
-        background: transparent;
-        color: #f2ecff;
-        spacing: {s(8)}px;
-    }}
-
-    QRadioButton::indicator {{
-        width: {s(16)}px;
-        height: {s(16)}px;
-        border-radius: {s(8)}px;
-        border: {s(2)}px solid #8b5cf6;
-        background-color: #171322;
-    }}
-
-    QRadioButton::indicator:hover {{
-        border: {s(2)}px solid #c4b5fd;
-        background-color: #211b30;
-    }}
-
-    QRadioButton::indicator:checked {{
-        border: {s(2)}px solid #8b5cf6;
-        background-color: #8b5cf6;
-    }}
-
-    QRadioButton::indicator:checked:hover {{
-        border: {s(2)}px solid #c4b5fd;
-        background-color: #a78bfa;
-    }}
-
-    QRadioButton::indicator:disabled {{
-        border: {s(2)}px solid #3b3151;
-        background-color: #211b30;
-    }}
-
-    QRadioButton::indicator:checked:disabled {{
-        border: {s(2)}px solid #4a3b68;
-        background-color: #4a3b68;
-    }}
-
-    QPushButton {{
-        background-color: #2b2340;
-        color: #f2ecff;
-        border: {s(1)}px solid #4a3b68;
-        border-radius: {s(9)}px;
-        padding: {s(7)}px {s(12)}px;
-        font-weight: 600;
-    }}
-
-    QPushButton:hover {{
-        background-color: #3a2d58;
-        border-color: #8b5cf6;
-        color: #ffffff;
-    }}
-
-    QPushButton#PrimaryAction,
-    QPushButton#CategoryButton:checked {{
-        background-color: #8b5cf6;
-        color: #ffffff;
-        border-color: #8b5cf6;
-        font-weight: 700;
-    }}
-
-    QPushButton#PrimaryAction:hover,
-    QPushButton#CategoryButton:checked:hover {{
-        background-color: #a78bfa;
-        color: #ffffff;
-        border-color: #c4b5fd;
-    }}
-
-    QPushButton#PrimaryAction:pressed,
-    QPushButton#CategoryButton:checked:pressed {{
-        background-color: #6d28d9;
-        color: #ffffff;
-        border-color: #a78bfa;
-    }}
-
-    QPushButton#PrimaryAction:disabled {{
-        background-color: #4a3b68;
-        color: #716681;
-        border-color: #4a3b68;
-    }}
-
-    QPushButton:pressed {{
-        background-color: #6d28d9;
-        border-color: #a78bfa;
-    }}
-
-    QPushButton:disabled {{
-        background-color: #211b30;
-        color: #716681;
-        border-color: #302640;
-    }}
-
-    QLineEdit,
-    QTextEdit,
-    QPlainTextEdit,
-    QSpinBox,
-    QDoubleSpinBox,
-    QDateEdit,
-    QTimeEdit,
-    QDateTimeEdit {{
-        background-color: #171322;
-        color: #f2ecff;
-        border: {s(1)}px solid #3b3151;
-        border-radius: {s(8)}px;
-        padding: {s(6)}px;
-        selection-background-color: #8b5cf6;
-        selection-color: #ffffff;
-    }}
-
-    QLineEdit:focus,
-    QTextEdit:focus,
-    QPlainTextEdit:focus,
-    QSpinBox:focus,
-    QDoubleSpinBox:focus,
-    QDateEdit:focus,
-    QTimeEdit:focus,
-    QDateTimeEdit:focus {{
-        border: {s(1)}px solid #8b5cf6;
-        background-color: #1c1729;
-    }}
-
-    QLineEdit:disabled,
-    QTextEdit:disabled,
-    QPlainTextEdit:disabled {{
-        background-color: #171322;
-        color: #716681;
-        border-color: #302640;
-    }}
-
-    QSpinBox,
-    QDoubleSpinBox {{
-        padding-right: {s(32)}px;
-    }}
-
-    QSpinBox::up-button,
-    QDoubleSpinBox::up-button {{
-        subcontrol-origin: border;
-        subcontrol-position: top right;
-        width: {s(26)}px;
-        border: none;
-        border-left: {s(1)}px solid #34294b;
-        border-top-right-radius: {s(8)}px;
-        background-color: transparent;
-    }}
-
-    QSpinBox::down-button,
-    QDoubleSpinBox::down-button {{
-        subcontrol-origin: border;
-        subcontrol-position: bottom right;
-        width: {s(26)}px;
-        border: none;
-        border-left: {s(1)}px solid #34294b;
-        border-bottom-right-radius: {s(8)}px;
-        background-color: transparent;
-    }}
-
-    QSpinBox::up-button:hover,
-    QDoubleSpinBox::up-button:hover,
-    QSpinBox::down-button:hover,
-    QDoubleSpinBox::down-button:hover {{
-        background-color: #211b30;
-    }}
-
-    QSpinBox::up-arrow,
-    QDoubleSpinBox::up-arrow {{
-        image: url("{spin_up_path}");
-        width: {s(10)}px;
-        height: {s(10)}px;
-    }}
-
-    QSpinBox::down-arrow,
-    QDoubleSpinBox::down-arrow {{
-        image: url("{spin_down_path}");
-        width: {s(10)}px;
-        height: {s(10)}px;
-    }}
-
-    QSpinBox::up-arrow:disabled,
-    QDoubleSpinBox::up-arrow:disabled,
-    QSpinBox::down-arrow:disabled,
-    QDoubleSpinBox::down-arrow:disabled {{
-        image: none;
-    }}
-
-    QComboBox {{
-        background-color: #171322;
-        color: #f2ecff;
-        border: {s(1)}px solid #3b3151;
-        border-radius: {s(8)}px;
-        padding: {s(6)}px {s(34)}px {s(6)}px {s(8)}px;
-        font-weight: 600;
-        min-height: {s(22)}px;
-    }}
-
-    QComboBox:hover {{
-        border-color: #8b5cf6;
-    }}
-
-    QComboBox:focus {{
-        border-color: #a78bfa;
-    }}
-
-    QComboBox:disabled {{
-        background-color: #171322;
-        color: #716681;
-        border-color: #302640;
-    }}
-
-    QComboBox::drop-down {{
-        subcontrol-origin: padding;
-        subcontrol-position: top right;
-        width: {s(28)}px;
-        border: none;
-        border-left: {s(1)}px solid #34294b;
-        border-top-right-radius: {s(8)}px;
-        border-bottom-right-radius: {s(8)}px;
-        background-color: transparent;
-    }}
-
-    QComboBox::drop-down:hover {{
-        background-color: #211b30;
-    }}
-
-    QComboBox::down-arrow {{
-        image: url("{combo_arrow_path}");
-        width: {s(12)}px;
-        height: {s(12)}px;
-        margin-right: {s(8)}px;
-    }}
-
-    QComboBox::down-arrow:disabled {{
-        image: url("{combo_arrow_path}");
-        opacity: 0.45;
-    }}
-
-    QComboBox QAbstractItemView {{
-        background-color: #1b1628;
-        color: #f2ecff;
-        border: {s(1)}px solid #4a3b68;
-        selection-background-color: #33264f;
-        selection-color: #ffffff;
-        outline: none;
-        padding: {s(4)}px;
-    }}
-
-    QListWidget,
-    QTreeWidget,
-    QTableWidget,
-    QTableView,
-    QTreeView {{
-        background-color: #171322;
-        alternate-background-color: #1f1930;
-        color: #f2ecff;
-        border: {s(1)}px solid #34294b;
-        border-radius: {s(10)}px;
-        gridline-color: #2e2540;
-        selection-background-color: #33264f;
-        selection-color: #ffffff;
-    }}
-
-    QHeaderView::section {{
-        background-color: #211b30;
-        color: #d8ccff;
-        border: none;
-        border-right: {s(1)}px solid #34294b;
-        border-bottom: {s(1)}px solid #34294b;
-        padding: {s(6)}px;
-        font-weight: 700;
-    }}
-
-    QScrollArea {{
-        background: transparent;
-        border: none;
-    }}
-
-    QScrollBar:vertical {{
-        background: #171322;
-        width: {s(12)}px;
-        margin: 0;
-        border-radius: {s(6)}px;
-    }}
-
-    QScrollBar::handle:vertical {{
-        background: #4a3b68;
-        min-height: {s(24)}px;
-        border-radius: {s(6)}px;
-    }}
-
-    QScrollBar::handle:vertical:hover {{
-        background: #8b5cf6;
-    }}
-
-    QScrollBar::add-line:vertical,
-    QScrollBar::sub-line:vertical {{
-        height: 0;
-    }}
-
-    QScrollBar:horizontal {{
-        background: #171322;
-        height: {s(12)}px;
-        margin: 0;
-        border-radius: {s(6)}px;
-    }}
-
-    QScrollBar::handle:horizontal {{
-        background: #4a3b68;
-        min-width: {s(24)}px;
-        border-radius: {s(6)}px;
-    }}
-
-    QScrollBar::handle:horizontal:hover {{
-        background: #8b5cf6;
-    }}
-
-    QScrollBar::add-line:horizontal,
-    QScrollBar::sub-line:horizontal {{
-        width: 0;
-    }}
-
-    QMenuBar {{
-        background-color: #120f1c;
-        color: #f2ecff;
-    }}
-
-    QMenuBar::item:selected {{
-        background-color: #2b2340;
-        color: #ffffff;
-    }}
-
-    QMenu {{
-        background-color: #1b1628;
-        color: #f2ecff;
-        border: {s(1)}px solid #34294b;
-    }}
-
-    QMenu::item:selected {{
-        background-color: #33264f;
-        color: #ffffff;
-    }}
-
-    QProgressBar {{
-        background-color: #171322;
-        color: #f2ecff;
-        border: {s(1)}px solid #34294b;
-        border-radius: {s(8)}px;
-        text-align: center;
-        font-weight: 600;
-    }}
-
-    QProgressBar::chunk {{
-        background-color: #8b5cf6;
-        border-radius: {s(7)}px;
-    }}
-
-    QToolTip {{
-        background-color: #251f35;
-        color: #f2ecff;
-        border: {s(1)}px solid #4a3b68;
-        padding: {s(6)}px;
-    }}
-
-    {linux_button_fix}
-    """
+    return custom_stylesheet(DARK_THEME, ui_scale_percent)
 
 
 def custom_stylesheet(theme: dict, ui_scale_percent=100) -> str:
@@ -1482,7 +440,7 @@ def custom_stylesheet(theme: dict, ui_scale_percent=100) -> str:
 
     QTabWidget::pane {{
         border: {s(1)}px solid {roles['border']};
-        border-radius: {s(12)}px;
+        border-radius: {s(9)}px;
         background-color: {roles['surface']};
         top: -1px;
     }}
@@ -1530,7 +488,7 @@ def custom_stylesheet(theme: dict, ui_scale_percent=100) -> str:
     QGroupBox {{
         background-color: {roles['surface']};
         border: {s(1)}px solid {roles['border']};
-        border-radius: {s(12)}px;
+        border-radius: {s(9)}px;
         margin-top: {s(14)}px;
         padding: {s(12)}px;
         font-weight: 700;
@@ -1633,8 +591,8 @@ def custom_stylesheet(theme: dict, ui_scale_percent=100) -> str:
         background-color: {roles['button_bg']};
         color: {roles['text']};
         border: {s(1)}px solid {roles['border']};
-        border-radius: {s(9)}px;
-        padding: {s(7)}px {s(12)}px;
+        border-radius: {s(6)}px;
+        padding: {s(6)}px {s(11)}px;
         font-weight: 600;
     }}
 
@@ -1782,7 +740,7 @@ def custom_stylesheet(theme: dict, ui_scale_percent=100) -> str:
         border-radius: {s(8)}px;
         padding: {s(6)}px {s(34)}px {s(6)}px {s(8)}px;
         font-weight: 600;
-        min-height: {s(22)}px;
+        min-height: {s(17)}px;
     }}
 
     QComboBox:hover {{
@@ -1868,7 +826,7 @@ def custom_stylesheet(theme: dict, ui_scale_percent=100) -> str:
 
     QScrollBar:vertical {{
         background: {roles['scrollbar_bg']};
-        width: {s(12)}px;
+        width: {s(9)}px;
         margin: 0;
         border-radius: {s(6)}px;
     }}
@@ -1890,7 +848,7 @@ def custom_stylesheet(theme: dict, ui_scale_percent=100) -> str:
 
     QScrollBar:horizontal {{
         background: {roles['scrollbar_bg']};
-        height: {s(12)}px;
+        height: {s(9)}px;
         margin: 0;
         border-radius: {s(6)}px;
     }}
@@ -1952,6 +910,90 @@ def custom_stylesheet(theme: dict, ui_scale_percent=100) -> str:
         padding: {s(6)}px;
     }}
 
+    QFrame#SideMenu {{
+        background-color: {roles['surface']};
+        border: none;
+        border-right: 1px solid {roles['border_soft']};
+    }}
+    QWidget#NavBody, QScrollArea#NavScroll, QScrollArea#NavScroll > QWidget,
+    QScrollArea#NavScroll > QWidget > QWidget {{
+        background: transparent;
+        border: none;
+    }}
+    QLabel#NavSection {{
+        color: {roles['muted_text']};
+        font-weight: 600;
+        font-size: {s(11)}px;
+        padding: {s(12)}px {s(9)}px {s(3)}px;
+    }}
+    QLabel#SidebarVersion, QLabel#TargetStatus {{
+        color: {roles['muted_text']};
+        font-size: {s(12)}px;
+    }}
+    QPushButton#SideMenuButton {{
+        background: transparent;
+        border: 1px solid transparent;
+        border-radius: {s(6)}px;
+        padding: {s(7)}px {s(9)}px;
+        color: {roles['text']};
+        font-weight: 500;
+    }}
+    QPushButton#SideMenuButton:hover {{
+        background-color: {roles['button_hover']};
+        border-color: transparent;
+    }}
+    QPushButton#SideMenuButton:checked {{
+        background-color: {roles['selected_soft']};
+        color: {roles['text']};
+        border-color: transparent;
+        font-weight: 700;
+    }}
+    QPushButton#SideMenuButton:focus, QPushButton:focus, QToolButton:focus {{
+        border: 1px solid {roles['accent']};
+    }}
+    QPushButton#SideMenuButton:disabled {{
+        color: {roles['muted_text']};
+        background: transparent;
+    }}
+    QToolButton#SidebarToggle {{
+        background: transparent;
+        border: 1px solid {roles['border']};
+        border-radius: {s(5)}px;
+        font-size: {s(20)}px;
+        font-weight: 600;
+        padding: 0;
+    }}
+    QToolButton#SidebarToggle:hover {{
+        background-color: {roles['button_hover']};
+    }}
+    QFrame#WorkspaceToolbar {{
+        background-color: {roles['surface']};
+        border-bottom: 1px solid {roles['border_soft']};
+    }}
+    QStackedWidget#PageStack, QScrollArea#PageViewport {{
+        background-color: {roles['background']};
+        border: none;
+    }}
+    QLabel#TabPageHeaderTitle {{
+        font-size: {s(23)}px;
+        font-weight: 700;
+        color: {roles['text']};
+        background: transparent;
+    }}
+    QLabel#WarningText {{
+        color: {roles['warning']};
+        background: transparent;
+    }}
+    QLabel#ToolsEntryTitle {{
+        font-size: {s(16)}px;
+        font-weight: 700;
+    }}
+    QSplitter::handle {{
+        background-color: {roles['border_soft']};
+    }}
+    QSplitter::handle:hover {{
+        background-color: {roles['accent']};
+    }}
     {linux_button_fix}
     """
 

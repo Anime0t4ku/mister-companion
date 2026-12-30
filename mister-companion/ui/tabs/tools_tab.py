@@ -35,6 +35,7 @@ from PyQt6.QtWidgets import (
 )
 
 from core.config import save_config
+from ui.responsive import ActivePageStack, ResponsiveCardGrid
 from core.chd_converter import (
     CHDMAN_DIR,
     CHDMAN_VERSION,
@@ -155,7 +156,7 @@ class ToolsTab(QWidget):
             QWidget#ToolsPage QFrame#ToolWorkspace {
                 background-color: palette(alternate-base);
                 border: 1px solid palette(button);
-                border-radius: 12px;
+                border-radius: 9px;
             }
             QWidget#ToolsPage QLabel#ToolsEntryTitle {
                 font-weight: 700;
@@ -172,7 +173,7 @@ class ToolsTab(QWidget):
         self.root_layout = root
         root.setContentsMargins(18, 18, 18, 18)
         root.setSpacing(0)
-        self.stack = QStackedWidget()
+        self.stack = ActivePageStack()
         root.addWidget(self.stack)
         self.home_page = self._build_home()
         self.arcade_page, arcade_layout = self._tool_workspace_page("Arcade ROM Checker")
@@ -185,13 +186,13 @@ class ToolsTab(QWidget):
         self.disc_to_image_page = self._build_disc_to_image()
         self.image_to_disc_page = self._build_image_to_disc()
         self.ssh_terminal_page = self._build_ssh_terminal()
-        self.nfc_card_widget = NFCCardWidget()
-        self.nfc_cassette_widget = NFCCassetteWidget(self._open_nfc_shared_settings)
+        # NFC editors render high-resolution previews during construction.
+        # Build each only when requested, not when opening the Tools launcher.
+        self.nfc_card_widget = None
+        self.nfc_cassette_widget = None
+        self.nfc_card_page = None
+        self.nfc_cassette_page = None
         self.nfc_art_page = self._build_nfc_art_generator()
-        self.nfc_card_page = self._build_nfc_focus_page("NFC Card Generator", self.nfc_card_widget)
-        self.nfc_cassette_page = self._build_nfc_focus_page(
-            "NFC Cassette Cover Generator", self.nfc_cassette_widget
-        )
         self.stack.addWidget(self.home_page)
         self.stack.addWidget(self.patcher_page)
         self.stack.addWidget(self.chd_page)
@@ -201,8 +202,6 @@ class ToolsTab(QWidget):
         self.stack.addWidget(self.image_to_disc_page)
         self.stack.addWidget(self.ssh_terminal_page)
         self.stack.addWidget(self.nfc_art_page)
-        self.stack.addWidget(self.nfc_card_page)
-        self.stack.addWidget(self.nfc_cassette_page)
         self.stack.setCurrentWidget(self.home_page)
 
     def _build_home(self):
@@ -212,10 +211,8 @@ class ToolsTab(QWidget):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(14)
         layout.addWidget(create_tab_header(self.main_window, "Tools", "tools"))
-        grid = QGridLayout()
-        grid.setContentsMargins(0, 0, 0, 0)
-        grid.setHorizontalSpacing(14)
-        grid.setVerticalSpacing(14)
+        grid = ResponsiveCardGrid(min_card_width=310, max_columns=3)
+        self.tool_card_grid = grid
         entries = (
             ("Arcade ROM Checker", "List MAME ROM ZIPs required by MRAs, check existing ROMs and optionally copy missing ZIPs from a local collection.", lambda: self.stack.setCurrentWidget(self.arcade_page)),
             ("ROM Patcher", "Apply IPS, IPS32, BPS, UPS and PPF patches. The source ROM is never overwritten.", lambda: self.stack.setCurrentWidget(self.patcher_page)),
@@ -246,8 +243,8 @@ class ToolsTab(QWidget):
             button.clicked.connect(slot)
             action_row.addWidget(button)
             card_layout.addLayout(action_row)
-            grid.addWidget(card, index // 2, index % 2)
-        layout.addLayout(grid)
+            grid.add_card(card)
+        layout.addWidget(grid)
         layout.addStretch(1)
         return page
 
@@ -293,7 +290,7 @@ class ToolsTab(QWidget):
             self._nfc_launcher_card(
                 "NFC Card Generator",
                 "Create printable NFC cards using templates, local artwork, SteamGridDB and TMDB.",
-                lambda: self._open_nfc_focus(self.nfc_card_page),
+                lambda: self._open_nfc_focus(self._ensure_nfc_card()),
             ),
             0,
             0,
@@ -302,7 +299,7 @@ class ToolsTab(QWidget):
             self._nfc_launcher_card(
                 "NFC Cassette Cover Generator",
                 "Create cassette-style NFC covers with per-side logos, colors, summaries and overlays.",
-                lambda: self._open_nfc_focus(self.nfc_cassette_page),
+                lambda: self._open_nfc_focus(self._ensure_nfc_cassette()),
             ),
             0,
             1,
@@ -358,10 +355,28 @@ class ToolsTab(QWidget):
         layout.addWidget(generator, 1)
         return page
 
+    def _ensure_nfc_card(self):
+        if self.nfc_card_page is None:
+            self.nfc_card_widget = NFCCardWidget()
+            self.nfc_card_page = self._build_nfc_focus_page("NFC Card Generator", self.nfc_card_widget)
+            self.stack.addWidget(self.nfc_card_page)
+        return self.nfc_card_page
+
+    def _ensure_nfc_cassette(self):
+        if self.nfc_cassette_page is None:
+            self.nfc_cassette_widget = NFCCassetteWidget(self._open_nfc_shared_settings)
+            self.nfc_cassette_page = self._build_nfc_focus_page(
+                "NFC Cassette Cover Generator", self.nfc_cassette_widget
+            )
+            self.stack.addWidget(self.nfc_cassette_page)
+        return self.nfc_cassette_page
+
     def _open_nfc_shared_settings(self):
+        self._ensure_nfc_card()
         self.nfc_card_widget.open_settings()
-        self.nfc_cassette_widget.update_ui_state()
-        self.nfc_cassette_widget.changed()
+        if self.nfc_cassette_widget is not None:
+            self.nfc_cassette_widget.update_ui_state()
+            self.nfc_cassette_widget.changed()
 
     def _open_nfc_focus(self, page):
         self.root_layout.setContentsMargins(0, 0, 0, 0)

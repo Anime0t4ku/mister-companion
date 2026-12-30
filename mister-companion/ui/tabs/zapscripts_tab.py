@@ -1138,7 +1138,7 @@ class ZapScriptsTab(QWidget):
         self.list.setEnabled(True)
 
         if connected:
-            if self.worker is not None:
+            if self.worker is not None or not self.isVisible():
                 return
 
             if not lightweight:

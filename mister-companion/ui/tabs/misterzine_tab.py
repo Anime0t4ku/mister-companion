@@ -135,6 +135,7 @@ class MiSTerZineTab(QWidget):
         self.current_image_slot = ""
         self.refresh_worker = None
         self._image_generation = 0
+        self._pending_visible_image = False
         self._restoring_view_state = True
         self._view_save_timer = QTimer(self)
         self._view_save_timer.setSingleShot(True)
@@ -481,6 +482,7 @@ class MiSTerZineTab(QWidget):
         self.show_entry(title_item.data(Qt.ItemDataRole.UserRole) if title_item else None)
 
     def show_entry(self, entry):
+        self._pending_visible_image = False
         self.current_entry = entry if isinstance(entry, dict) else None
         self._image_generation += 1
         self.image_label.clear()
@@ -529,9 +531,15 @@ class MiSTerZineTab(QWidget):
             button.setVisible(slot in slots)
             button.setChecked(False)
 
+    def showEvent(self, event):
+        super().showEvent(event)
+        if self._pending_visible_image:
+            self.select_image_slot(self.current_image_slot)
+
     def select_image_slot(self, slot):
         if not self.current_entry or slot not in entry_image_slots(self.current_entry):
             return
+        self._pending_visible_image = False
         self.current_image_slot = slot
         for key, button in self.image_buttons.items():
             button.setChecked(key == slot)
@@ -542,6 +550,11 @@ class MiSTerZineTab(QWidget):
             self._set_image(existing)
             return
         self.image_label.setPixmap(QPixmap())
+        if not self.isVisible():
+            # Cached data can populate a hidden, preloaded UI, but an uncached
+            # image must wait until the user actually opens the page.
+            self._pending_visible_image = True
+            return
         self.image_label.setText("Loading image...")
         self.image_helper.request(generation, self.current_entry, slot)
 
@@ -576,11 +589,17 @@ class MiSTerZineTab(QWidget):
             self.image_helper.stop()
             self.image_helper.wait(1500)
 
-    def closeEvent(self, event):
+    def shutdown(self):
         if self._view_save_timer.isActive():
             self._view_save_timer.stop()
         self._save_view_state()
         self._stop_image_helper()
+        return not self.image_helper.isRunning()
+
+    def closeEvent(self, event):
+        if not self.shutdown():
+            event.ignore()
+            return
         super().closeEvent(event)
 
     def update_connection_state(self, lightweight=True):

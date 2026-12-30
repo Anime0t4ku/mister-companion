@@ -229,7 +229,7 @@ class DeviceTab(QWidget):
 
         centered_row = QHBoxLayout()
         centered_row.setContentsMargins(0, 0, 0, 0)
-        centered_row.addStretch(1)
+        centered_row.addStretch(0)
 
         self.device_shell = QWidget()
         self.device_shell.setObjectName("DeviceShell")
@@ -385,6 +385,8 @@ class DeviceTab(QWidget):
         shell_layout.addWidget(self.hifi_group)
 
         cards_grid = QGridLayout()
+        self.cards_grid = cards_grid
+        self.card_columns = 0
         cards_grid.setHorizontalSpacing(12)
         cards_grid.setVerticalSpacing(12)
         cards_grid.setColumnStretch(0, 1)
@@ -537,17 +539,16 @@ class DeviceTab(QWidget):
         power_layout.addWidget(self.reboot_button)
         power_layout.addStretch()
 
-        cards_grid.addWidget(storage_group, 0, 0)
-        cards_grid.addWidget(sharing_group, 0, 1)
-        cards_grid.addWidget(self.static_wallpaper_group, 1, 0)
-        cards_grid.addWidget(self.update_all_group, 1, 1)
-        cards_grid.addWidget(self.zaparoo_group, 2, 0)
-        cards_grid.addWidget(self.device_actions_group, 2, 1)
-        cards_grid.addWidget(self.mister_monitor_group, 3, 0, 1, 2)
+        self.dashboard_cards = [
+            storage_group, sharing_group, self.static_wallpaper_group,
+            self.update_all_group, self.zaparoo_group, self.device_actions_group,
+            self.mister_monitor_group,
+        ]
+        self._reflow_dashboard_cards(2)
         shell_layout.addLayout(cards_grid)
 
-        centered_row.addWidget(self.device_shell)
-        centered_row.addStretch(1)
+        centered_row.addWidget(self.device_shell, 1)
+        centered_row.addStretch(0)
         main_layout.addLayout(centered_row)
         main_layout.addStretch(1)
 
@@ -565,6 +566,23 @@ class DeviceTab(QWidget):
         self.zaparoo_pair_button.clicked.connect(self.pair_with_zaparoo)
         self.zaparoo_remove_pair_button.clicked.connect(self.remove_zaparoo_pairing)
         self.open_mister_monitor_button.clicked.connect(self.open_mister_monitor_display)
+
+    def _reflow_dashboard_cards(self, columns):
+        if columns == self.card_columns:
+            return
+        self.card_columns = columns
+        for card in self.dashboard_cards:
+            self.cards_grid.removeWidget(card)
+        self.cards_grid.setColumnStretch(0, 1)
+        self.cards_grid.setColumnStretch(1, 1 if columns == 2 else 0)
+        for index, card in enumerate(self.dashboard_cards[:-1]):
+            self.cards_grid.addWidget(card, index // columns, index % columns)
+        self.cards_grid.addWidget(self.dashboard_cards[-1], 6 // columns, 0, 1, columns)
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        if hasattr(self, "dashboard_cards"):
+            self._reflow_dashboard_cards(2 if event.size().width() >= 1000 else 1)
 
     def update_cloud_status(self):
         cloud_client = CloudAccountClient(self.main_window.config_data)

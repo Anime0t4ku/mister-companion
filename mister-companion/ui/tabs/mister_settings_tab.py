@@ -378,7 +378,7 @@ class MiSTerSettingsTab(QWidget):
         self.page_scroll_area = QScrollArea()
         self.page_scroll_area.setWidgetResizable(True)
         self.page_scroll_area.setFrameShape(QScrollArea.Shape.NoFrame)
-        self.page_scroll_area.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.page_scroll_area.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
         self.page_scroll_area.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
         self.page_scroll_area.setStyleSheet("QScrollArea { background: transparent; border: none; }")
         self.page_scroll_area.viewport().setAutoFillBackground(False)

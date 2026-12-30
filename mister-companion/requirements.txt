@@ -9,3 +9,5 @@ Pillow
 certifi
 cryptography
 pycdlib
+
+jsonschema>=4.22,<5

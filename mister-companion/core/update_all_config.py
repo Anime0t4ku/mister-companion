@@ -779,6 +779,10 @@ def _known_update_all_database_sources(custom_sources=None):
             continue
         label = str(source.get("display_name") or database_id).strip() or database_id
         sources.append((database_id, label))
+    # Catalogue-driven databases remain removable without a desktop release.
+    # No extra network requests; original labels and user-defined sources win.
+    from core.install_center_hub import known_database_sources
+    sources.extend(known_database_sources())
     unique = []
     seen = set()
     for database_id, display_name in sources:

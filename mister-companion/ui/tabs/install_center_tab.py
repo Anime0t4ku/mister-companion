@@ -1,8 +1,6 @@
 import hashlib
-import ssl
 import time
 import traceback
-import urllib.request
 import webbrowser
 from datetime import datetime
 from pathlib import Path
@@ -25,6 +23,7 @@ from PyQt6.QtWidgets import (
     QMessageBox,
     QPushButton,
     QSizePolicy,
+    QScrollArea,
     QTextEdit,
     QVBoxLayout,
     QWidget,
@@ -70,10 +69,12 @@ from core.downloader_backend import (
     run_named_databases_local,
 )
 from core.scripts_version_check import supports_script_update_check
+from core import install_center_hub as hub
+from core.install_center import batch_database_item
 from core.scripts_actions import get_scripts_status, install_update_all
 
 
-HUB_RAW_BASE_URL = "https://raw.githubusercontent.com/Anime0t4ku/mister-companion-hub/main/"
+HUB_RAW_BASE_URL = hub.HUB_RAW_BASE_URL
 
 # Kept local so this UI update remains compatible with Desktop baselines that
 # use these handlers but do not export the backend's handler-to-database map.
@@ -136,6 +137,35 @@ def _watch_for_install_center_reboot(context, log, watch_seconds=10):
             return _reboot_reconnect_result(context, log)
     log("No reboot detected after the update.\n")
     return {"action": "completed"}
+
+
+def handle_install_center_result(main_window, result):
+    if not isinstance(result, dict) or not result.get("soft_reboot_required"):
+        handle_update_all_result(main_window, result)
+        return
+    context = build_context(main_window)
+    if context.offline:
+        QMessageBox.information(main_window, "Soft Reboot Required",
+                                "The changes will take effect the next time MiSTer boots.")
+        return
+    if not context.connection or not context.connection.is_connected():
+        return
+    answer = QMessageBox.question(main_window, result.get("soft_reboot_title", "Soft Reboot Required"),
+                                  result.get("soft_reboot_message", "Soft reboot MiSTer now?"),
+                                  QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                                  QMessageBox.StandardButton.No)
+    if answer != QMessageBox.StandardButton.Yes:
+        return
+    from ui.tabs.mister_settings_tab import SoftRebootWorker
+    previous = getattr(main_window, "_install_center_soft_reboot_worker", None)
+    if previous is not None and previous.isRunning():
+        return
+    worker = SoftRebootWorker(context.connection)
+    main_window._install_center_soft_reboot_worker = worker
+    worker.failed.connect(lambda message: QMessageBox.warning(main_window, "Soft Reboot", message))
+    worker.finished.connect(lambda: setattr(main_window, "_install_center_soft_reboot_worker", None))
+    worker.finished.connect(worker.deleteLater)
+    worker.start()
 
 
 def resolve_hub_asset_url(path):
@@ -224,22 +254,7 @@ def read_url_bytes(url, timeout=15, force_reload=False):
         separator = "&" if "?" in final_url else "?"
         final_url = f"{final_url}{separator}_mc_cache_bust={int(time.time())}"
 
-    request = urllib.request.Request(
-        final_url,
-        headers={
-            "User-Agent": "MiSTer-Companion/Install-Center",
-            "Accept": "image/png,image/jpeg,image/webp,*/*",
-            "Cache-Control": "no-cache",
-            "Pragma": "no-cache",
-        },
-    )
-    try:
-        with urllib.request.urlopen(request, timeout=timeout) as response:
-            return response.read()
-    except Exception:
-        context = ssl._create_unverified_context()
-        with urllib.request.urlopen(request, timeout=timeout, context=context) as response:
-            return response.read()
+    return hub.download_bytes(final_url, limit=16*1024*1024, timeout=timeout)
 
 
 def download_thumbnail_bytes(catalog, force_reload=False):
@@ -812,6 +827,9 @@ class InstallCenterDetailsDialog(QDialog):
 
     def add_action_buttons(self, actions):
         context_ready = self.tab.has_ready_context()
+        if hub.generic_new(self.item):
+            mode = "sd_card" if self.tab.is_offline_mode() else "online"
+            context_ready = context_ready and mode in self.item["backend"]["modes"] and self.status.get("state") != "unknown"
         is_wallpaper = self.item.get("category") == "wallpaper_packs" or self.item.get("type") == "wallpaper_pack"
 
         if self.item.get("category") == "roms" or self.item.get("type") == "rom":
@@ -923,7 +941,7 @@ class InstallCenterDetailsDialog(QDialog):
         def add_button(text, callback, enabled=True, min_width=96):
             return self.add_compact_button(actions, text, callback, enabled=(context_ready and enabled), minimum=min_width)
 
-        if handler == "ranny_snice_wallpapers":
+        if hub.wallpaper_variants(self.item):
             installed_169 = bool(self.status.get("ranny_169_installed"))
             missing_169 = bool(self.status.get("ranny_169_missing"))
             installed_43 = bool(self.status.get("ranny_43_installed"))
@@ -967,13 +985,20 @@ class InstallCenterDetailsDialog(QDialog):
             return self.add_compact_button(actions, text, callback, enabled=(context_ready and enabled), minimum=min_width)
 
         install_text = "Update" if bool(self.status.get("update_available")) else "Install"
+        install_enabled = not installed or bool(self.status.get("update_available"))
+        if hub.generic_new(self.item) or (hub.declarative(self.item) and self.item["backend"].get("ini")):
+            install_text = self.status.get("install_label") or install_text
+            install_enabled = self.status.get("install_enabled", install_enabled)
         self.install_update_button = add_button(
             install_text,
             self.install_or_update,
-            enabled=(not installed or bool(self.status.get("update_available"))),
+            enabled=install_enabled,
         )
 
-        if supports_script_update_check(handler) or handler == "cifs_mount" or handler in DOWNLOADER_UPDATE_HANDLERS:
+        check_action = hub.supports_action(self.item, "check_updates")
+        if check_action is None:
+            check_action = supports_script_update_check(handler) or handler == "cifs_mount" or handler in DOWNLOADER_UPDATE_HANDLERS
+        if check_action:
             add_button("Check for Updates", self.check_for_updates, enabled=installed, min_width=170)
 
         if handler == "update_all":
@@ -1035,7 +1060,8 @@ class InstallCenterDetailsDialog(QDialog):
             add_button("Manage Radio Stations", self.open_mister_hifi_radio_manager, enabled=installed, min_width=210)
             add_button("Uninstall", self.uninstall, enabled=installed, min_width=170)
         else:
-            add_button("Uninstall", self.uninstall, enabled=installed)
+            uninstall_enabled = self.status.get("uninstall_enabled", installed) if hub.generic_new(self.item) else installed
+            add_button("Uninstall", self.uninstall, enabled=uninstall_enabled)
 
         license_button = QPushButton("License")
         self.prepare_action_button(license_button)
@@ -1132,7 +1158,7 @@ class InstallCenterDetailsDialog(QDialog):
                 enabled=self.status.get("toggle_enabled", installed),
                 min_width=170,
             )
-        else:
+        elif not hub.generic_new(self.item) or hub.supports_action(self.item, "check_updates"):
             add_button("Check for Updates", self.check_for_updates, enabled=installed, min_width=170)
 
         if handler == "mister_emby":
@@ -1392,14 +1418,17 @@ class InstallCenterUpdatesDialog(QDialog):
         def task(log):
             regular_items = []
             downloader_items = []
+            reboot_result = None
             for item in items:
                 handler = item.get("handler") or item.get("id")
-                target = downloader_items if handler in DOWNLOADER_UPDATE_HANDLERS else regular_items
+                target = downloader_items if batch_database_item(item, DOWNLOADER_UPDATE_HANDLERS) else regular_items
                 target.append(item)
 
             for item in regular_items:
                 log(f"Updating {item.get('name', item.get('id'))}...\n")
-                run_install_or_update(item, context, log)
+                result = run_install_or_update(item, context, log)
+                if isinstance(result, dict) and result.get("soft_reboot_required"):
+                    reboot_result = result
                 self.worker.item_completed.emit(str(item.get("id") or ""))
                 log("\n")
 
@@ -1442,6 +1471,8 @@ class InstallCenterUpdatesDialog(QDialog):
                 if database_ids and reboot_announced:
                     return _watch_for_install_center_reboot(context, log)
 
+            if reboot_result:
+                return reboot_result
             return _watch_for_install_center_reboot(context, log)
 
         self.set_busy(True)
@@ -1450,7 +1481,7 @@ class InstallCenterUpdatesDialog(QDialog):
         self.worker.success.connect(lambda message: self.output.append(message))
         self.worker.error.connect(lambda error, details: self.output.append(f"{error}\n\n{details}"))
         self.worker.task_result.connect(
-            lambda result: handle_update_all_result(self.tab.main_window, result)
+            lambda result: handle_install_center_result(self.tab.main_window, result)
         )
         self.worker.item_completed.connect(self.remove_completed_update)
         self.worker.finished_task.connect(self.on_updates_finished)
@@ -1516,7 +1547,7 @@ class InstallCenterTab(QWidget):
         self.update_filter_available = False
 
         self.build_ui()
-        self.refresh_status(lightweight=True)
+        # Catalog loading is deferred to first visit rather than app startup.
 
     def build_ui(self):
         self.setObjectName("InstallCenterPage")
@@ -1610,7 +1641,15 @@ class InstallCenterTab(QWidget):
         self.filter_layout = QHBoxLayout(self.filter_container)
         self.filter_layout.setContentsMargins(0, 0, 0, 0)
         self.filter_layout.setSpacing(6)
-        category_row.addWidget(self.filter_container)
+        self.category_scroll = QScrollArea()
+        self.category_scroll.setFrameShape(QFrame.Shape.NoFrame)
+        self.category_scroll.setWidgetResizable(True)
+        self.category_scroll.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.category_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
+        self.category_scroll.setWidget(self.filter_container)
+        self.category_scroll.setMinimumHeight(44)
+        self.category_scroll.setMaximumHeight(62)
+        category_row.addWidget(self.category_scroll)
         browse_layout.addLayout(category_row)
 
         main_layout.addWidget(browse_group)
@@ -1633,7 +1672,7 @@ class InstallCenterTab(QWidget):
         self.item_list.setStyleSheet(
             "QListWidget { border: none; background: transparent; } "
             "QListWidget::item { background: transparent; border: 1px solid transparent; border-radius: 8px; } "
-            "QListWidget::item:hover { background: rgba(255, 255, 255, 18); border: 1px solid palette(highlight); }"
+            "QListWidget::item:hover { background: palette(alternate-base); border: 1px solid palette(highlight); }"
         )
         main_layout.addWidget(self.item_list, 1)
 
@@ -1647,7 +1686,8 @@ class InstallCenterTab(QWidget):
     def showEvent(self, event):
         super().showEvent(event)
         if not self.catalog.get("items"):
-            self.refresh_status(lightweight=True)
+            if self.load_worker is None:
+                self.refresh_status(lightweight=True)
         else:
             QTimer.singleShot(0, self.populate_items)
 
@@ -2319,7 +2359,9 @@ class InstallCenterTab(QWidget):
 
         def task(log):
             try:
-                run_install_or_update(task_item, context, log)
+                result = run_install_or_update(task_item, context, log)
+                if isinstance(result, dict) and result.get("soft_reboot_required"):
+                    return result
             except Exception:
                 if not context.offline and not _install_center_connection_active(context):
                     return _reboot_reconnect_result(context, log)
@@ -2331,7 +2373,7 @@ class InstallCenterTab(QWidget):
             task,
             f"{item.get('name')} finished successfully.",
             output_widget=output_widget,
-            result_handler=lambda result: handle_update_all_result(self.main_window, result),
+            result_handler=lambda result: handle_install_center_result(self.main_window, result),
         )
 
     def uninstall_selected(self, output_widget=None):
@@ -2359,6 +2401,7 @@ class InstallCenterTab(QWidget):
             lambda log: run_uninstall(task_item, context, log, force_downloader=force),
             f"{task_item.get('name')} was uninstalled.",
             output_widget=output_widget,
+            result_handler=lambda result: handle_install_center_result(self.main_window, result),
         )
 
     def configure_selected(self):
@@ -2483,7 +2526,7 @@ class InstallCenterTab(QWidget):
         self.item_list.setStyleSheet(
             "QListWidget { border: none; background: transparent; } "
             "QListWidget::item { background: transparent; border: 1px solid transparent; border-radius: 8px; } "
-            "QListWidget::item:hover { background: rgba(255, 255, 255, 18); border: 1px solid palette(highlight); }"
+            "QListWidget::item:hover { background: palette(alternate-base); border: 1px solid palette(highlight); }"
         )
         self.populate_items()
         if self.active_details_dialog is not None and self.active_details_dialog.isVisible():

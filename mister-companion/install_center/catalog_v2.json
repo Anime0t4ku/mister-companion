@@ -1,0 +1,3183 @@
+{
+  "schema_version": 2,
+  "catalog_version": "2026.12.30",
+  "name": "MiSTer Companion Install Center Hub",
+  "updated": "2026-12-30",
+  "minimum_app_version": "9.0.0",
+  "categories": [
+    {
+      "id": "scripts",
+      "name": "Scripts",
+      "description": "Add extra functionality to your standard MiSTer FPGA setup through useful scripts and utilities.",
+      "sort_order": 10
+    },
+    {
+      "id": "cores",
+      "name": "Cores",
+      "description": "Custom and alternative cores that add features, improve compatibility, or offer different behavior from the standard MiSTer cores.",
+      "sort_order": 20
+    },
+    {
+      "id": "extras",
+      "name": "Extras",
+      "description": "MiSTer ARM ports, frontends, and additional tools that expand what your MiSTer setup can do.",
+      "sort_order": 30
+    },
+    {
+      "id": "roms",
+      "name": "ROMs",
+      "description": "Free homebrew games and demos for retro systems supported by MiSTer.",
+      "sort_order": 40,
+      "hide_when_empty": true
+    },
+    {
+      "id": "wallpaper_packs",
+      "name": "Wallpaper Packs",
+      "description": "MiSTer wallpaper packs for customizing the look of your MiSTer menu.",
+      "sort_order": 50
+    }
+  ],
+  "items": [
+    {
+      "schema_version": 2,
+      "id": "mms2_gb_core",
+      "category": "cores",
+      "type": "core",
+      "handler": "mms2_gb_core",
+      "name": "MMS2 GB Core",
+      "author": "Heber",
+      "date_added": "2026-06-23T00:00:00Z",
+      "description": "Installs Heber’s custom GB core for MMS2 with physical cartridge support.\n\nThe core is installed in a separate custom location and adds a MiSTer home screen shortcut for directly loading cartridges. This does not affect the original Game Boy core, and regular ROMs should still be launched with the standard Game Boy core.",
+      "visibility": "public",
+      "sort_order": 10,
+      "project_url": "https://github.com/Heber-co-uk/Gameboy_MiSTer_Cart",
+      "thumbnail": "assets/thumbnails/cores/mms2_gb_core.png",
+      "resolved_thumbnail": "assets/thumbnails/cores/mms2_gb_core.png",
+      "gallery": [],
+      "backend": {
+        "kind": "downloader",
+        "execution": "builtin",
+        "legacy_handler": "mms2_gb_core",
+        "modes": [
+          "online",
+          "sd_card"
+        ],
+        "actions": [
+          "install_update",
+          "check_updates",
+          "uninstall"
+        ],
+        "ini": [],
+        "compatibility": {
+          "adapter_id": "mms2_gb_core",
+          "source_refs": {
+            "status_online": "core.extras_mms2_gb_core:get_mms2_gb_core_status",
+            "status_sd": "core.extras_mms2_gb_core:get_mms2_gb_core_status_local",
+            "install_online": "core.extras_mms2_gb_core:install_or_update_mms2_gb_core",
+            "install_sd": "core.extras_mms2_gb_core:install_or_update_mms2_gb_core_local",
+            "uninstall_online": "core.extras_mms2_gb_core:uninstall_mms2_gb_core",
+            "uninstall_sd": "core.extras_mms2_gb_core:uninstall_mms2_gb_core_local"
+          },
+          "notes": "Preserve custom MGL/CFG, legacy migration and soft reboot result. Existing implementation is authoritative; generic fields describe the migration target and are not executed a second time.",
+          "execution_scope": "all_operations"
+        },
+        "database": {
+          "id": "MultiDatabases/mms2-gb",
+          "url": "https://raw.githubusercontent.com/theypsilon/MultiDatabases_MiSTer/db/mms2-gb/db.json",
+          "presence_url": "https://raw.githubusercontent.com/theypsilon/MultiDatabases_MiSTer/db/mms2-gb/db.json",
+          "registration": "existing_or_main",
+          "filter": null,
+          "scope": "named_only",
+          "batch": true
+        },
+        "detection": {
+          "method": "database_markers",
+          "marker_selection": "legacy_top3_any",
+          "require_registration": true,
+          "manual_install": "migrate_update"
+        },
+        "update": {
+          "method": "named_database",
+          "enabled": true
+        },
+        "uninstall": {
+          "method": "named_database",
+          "legacy_filter": "!all",
+          "missing_drive_retry": true
+        },
+        "requires": [
+          "install-center.v2",
+          "downloader.v1",
+          "builtin.mms2_gb_core"
+        ],
+        "result": {
+          "install": "soft_reboot",
+          "uninstall": "soft_reboot"
+        }
+      }
+    },
+    {
+      "schema_version": 2,
+      "id": "paprium_megadrive",
+      "category": "cores",
+      "type": "core",
+      "handler": "paprium_megadrive",
+      "name": "Paprium MegaDrive",
+      "author": "Pezz82",
+      "date_added": "2026-06-23T00:00:00Z",
+      "description": "Installs Pezz82’s customized MegaDrive core for running Paprium. This only installs the core and launcher. Provide your own ROM and make sure you use the correct ROM version with WAV files, not the MP3 files.",
+      "visibility": "public",
+      "sort_order": 20,
+      "project_url": "https://github.com/MisterPezz82/Paprium_MegaDrive_MiSTer",
+      "thumbnail": "assets/thumbnails/cores/paprium_megadrive.png",
+      "resolved_thumbnail": "assets/thumbnails/cores/paprium_megadrive.png",
+      "gallery": [],
+      "backend": {
+        "kind": "downloader",
+        "execution": "builtin",
+        "legacy_handler": "paprium_megadrive",
+        "modes": [
+          "online",
+          "sd_card"
+        ],
+        "actions": [
+          "install_update",
+          "check_updates",
+          "uninstall",
+          "open_paprium_game_folder"
+        ],
+        "ini": [],
+        "compatibility": {
+          "adapter_id": "paprium_megadrive",
+          "source_refs": {
+            "status_online": "core.extras_paprium_megadrive:get_paprium_megadrive_status",
+            "status_sd": "core.extras_paprium_megadrive:get_paprium_megadrive_status_local",
+            "install_online": "core.extras_paprium_megadrive:install_or_update_paprium_megadrive",
+            "install_sd": "core.extras_paprium_megadrive:install_or_update_paprium_megadrive_local",
+            "uninstall_online": "core.extras_paprium_megadrive:uninstall_paprium_megadrive",
+            "uninstall_sd": "core.extras_paprium_megadrive:uninstall_paprium_megadrive_local"
+          },
+          "notes": "Preserve manual migration, game folder and soft reboot requirement. Existing implementation is authoritative; generic fields describe the migration target and are not executed a second time.",
+          "execution_scope": "all_operations"
+        },
+        "database": {
+          "id": "MultiDatabases/paprium",
+          "url": "https://raw.githubusercontent.com/theypsilon/MultiDatabases_MiSTer/db/paprium/db.json",
+          "presence_url": "https://raw.githubusercontent.com/theypsilon/MultiDatabases_MiSTer/db/paprium/db.json",
+          "registration": "existing_or_main",
+          "filter": null,
+          "scope": "named_only",
+          "batch": true
+        },
+        "detection": {
+          "method": "database_markers",
+          "marker_selection": "legacy_top3_any",
+          "require_registration": true,
+          "manual_install": "migrate_update"
+        },
+        "update": {
+          "method": "named_database",
+          "enabled": true
+        },
+        "uninstall": {
+          "method": "named_database",
+          "legacy_filter": "!all",
+          "missing_drive_retry": true
+        },
+        "requires": [
+          "install-center.v2",
+          "downloader.v1",
+          "builtin.paprium_megadrive"
+        ],
+        "result": {
+          "install": "soft_reboot",
+          "uninstall": "soft_reboot"
+        }
+      }
+    },
+    {
+      "schema_version": 2,
+      "id": "megavgmdrive",
+      "category": "cores",
+      "type": "core",
+      "handler": "megavgmdrive",
+      "name": "MegaVGMDrive",
+      "author": "dai-VGM",
+      "date_added": "2026-06-24T00:00:00Z",
+      "description": "Installs MegaVGMDrive, a MegaDrive/Genesis VGM playback core for MiSTer. This only installs the core, launcher, and game folder structure.",
+      "visibility": "public",
+      "sort_order": 21,
+      "project_url": "https://github.com/dai-VGM/MegaVGMDrive",
+      "thumbnail": "assets/thumbnails/cores/megavgmdrive.png",
+      "resolved_thumbnail": "assets/thumbnails/cores/megavgmdrive.png",
+      "gallery": [],
+      "backend": {
+        "kind": "downloader",
+        "execution": "builtin",
+        "legacy_handler": "megavgmdrive",
+        "modes": [
+          "online",
+          "sd_card"
+        ],
+        "actions": [
+          "install_update",
+          "check_updates",
+          "uninstall",
+          "open_megavgmdrive_game_folder"
+        ],
+        "ini": [],
+        "compatibility": {
+          "adapter_id": "megavgmdrive",
+          "source_refs": {
+            "status_online": "core.extras_megavgmdrive:get_megavgmdrive_status",
+            "status_sd": "core.extras_megavgmdrive:get_megavgmdrive_status_local",
+            "install_online": "core.extras_megavgmdrive:install_or_update_megavgmdrive",
+            "install_sd": "core.extras_megavgmdrive:install_or_update_megavgmdrive_local",
+            "uninstall_online": "core.extras_megavgmdrive:uninstall_megavgmdrive",
+            "uninstall_sd": "core.extras_megavgmdrive:uninstall_megavgmdrive_local"
+          },
+          "notes": "Preserve legacy migration, game folder, cleanup of old release markers and soft reboot result. Existing implementation is authoritative; generic fields describe the migration target and are not executed a second time.",
+          "execution_scope": "all_operations"
+        },
+        "database": {
+          "id": "MultiDatabases/megavgmdrive",
+          "url": "https://raw.githubusercontent.com/theypsilon/MultiDatabases_MiSTer/db/megavgmdrive/db.json",
+          "presence_url": "https://raw.githubusercontent.com/theypsilon/MultiDatabases_MiSTer/db/megavgmdrive/db.json",
+          "registration": "existing_or_main",
+          "filter": null,
+          "scope": "named_only",
+          "batch": true
+        },
+        "detection": {
+          "method": "database_markers",
+          "marker_selection": "legacy_top3_any",
+          "require_registration": true,
+          "manual_install": "migrate_update"
+        },
+        "update": {
+          "method": "named_database",
+          "enabled": true
+        },
+        "uninstall": {
+          "method": "named_database",
+          "legacy_filter": "!all",
+          "missing_drive_retry": true
+        },
+        "requires": [
+          "install-center.v2",
+          "downloader.v1",
+          "builtin.megavgmdrive"
+        ],
+        "result": {
+          "install": "soft_reboot",
+          "uninstall": "soft_reboot"
+        }
+      }
+    },
+    {
+      "schema_version": 2,
+      "id": "physical_disc_cores",
+      "category": "cores",
+      "type": "core",
+      "handler": "physical_disc_cores",
+      "name": "Physical Disc Cores",
+      "author": "Anime0t4ku",
+      "date_added": "2026-07-21T00:00:00Z",
+      "description": "Adds physical CD support to selected MiSTer cores using compatible external USB CD/DVD drives. Compatibility and performance may vary depending on the drive.",
+      "visibility": "public",
+      "sort_order": 22,
+      "project_url": "https://github.com/Anime0t4ku/Main_MiSTer_Physical_Disc",
+      "thumbnail": "assets/thumbnails/cores/physical_disc_cores.png",
+      "resolved_thumbnail": "assets/thumbnails/cores/physical_disc_cores.png",
+      "gallery": [],
+      "backend": {
+        "kind": "downloader",
+        "execution": "builtin",
+        "legacy_handler": "physical_disc_cores",
+        "modes": [
+          "online",
+          "sd_card"
+        ],
+        "actions": [
+          "install_update",
+          "check_updates",
+          "uninstall",
+          "toggle_physical_disc_auto_detection",
+          "manage_physical_disc_overrides"
+        ],
+        "ini": [
+          {
+            "file": "/media/fat/MiSTer.ini",
+            "section": "A0CD-*",
+            "values": {
+              "main": "MiSTer_Physical-CD"
+            },
+            "write": "upsert",
+            "required": true,
+            "apply_on": [
+              "install",
+              "update",
+              "repair"
+            ],
+            "phase": "before_install",
+            "uninstall": "remove_matching_section",
+            "legacy_sections": [
+              {
+                "section": "CD-*",
+                "values": {
+                  "main": "MiSTer_Physical-CD"
+                }
+              }
+            ],
+            "reboot": true
+          }
+        ],
+        "compatibility": {
+          "adapter_id": "physical_disc_cores",
+          "source_refs": {
+            "status_online": "core.extras_physical_disc:get_physical_disc_status",
+            "status_sd": "core.extras_physical_disc:get_physical_disc_status_local",
+            "install_online": "core.extras_physical_disc:install_or_update_physical_disc",
+            "install_sd": "core.extras_physical_disc:install_or_update_physical_disc_local",
+            "uninstall_online": "core.extras_physical_disc:uninstall_physical_disc",
+            "uninstall_sd": "core.extras_physical_disc:uninstall_physical_disc_local"
+          },
+          "notes": "Preserve [CD-*] migration, [A0CD-*] repair, auto disc detection, overrides, executable flags and soft reboot result. Legacy cleanup removes both named sections; adapter retains existing semantics. Existing implementation is authoritative; generic fields describe the migration target and are not executed a second time.",
+          "execution_scope": "all_operations"
+        },
+        "database": {
+          "id": "MultiDatabases/physical-disc",
+          "url": "https://raw.githubusercontent.com/theypsilon/MultiDatabases_MiSTer/db/physical-disc/db.json",
+          "presence_url": "https://raw.githubusercontent.com/theypsilon/MultiDatabases_MiSTer/db/physical-disc/db.json",
+          "registration": "existing_or_main",
+          "filter": null,
+          "scope": "named_only",
+          "batch": true
+        },
+        "detection": {
+          "method": "database_markers",
+          "marker_selection": "legacy_top3_any",
+          "require_registration": true,
+          "manual_install": "migrate_update"
+        },
+        "update": {
+          "method": "named_database",
+          "enabled": true
+        },
+        "uninstall": {
+          "method": "named_database",
+          "legacy_filter": "!all",
+          "missing_drive_retry": true
+        },
+        "requires": [
+          "install-center.v2",
+          "downloader.v1",
+          "ini.v1",
+          "builtin.physical_disc_cores"
+        ],
+        "result": {
+          "install": "soft_reboot",
+          "uninstall": "soft_reboot"
+        }
+      }
+    },
+    {
+      "schema_version": 2,
+      "id": "retroachievement_cores",
+      "category": "cores",
+      "type": "core",
+      "handler": "retroachievement_cores",
+      "name": "RetroAchievement Cores",
+      "author": "odelot",
+      "date_added": "2026-06-23T00:00:00Z",
+      "description": "RetroAchievement Cores adds RetroAchievements-enabled MiSTer cores and the required MiSTer_RA support files. It uses MGL launchers so your normal cores remain untouched.",
+      "visibility": "public",
+      "sort_order": 30,
+      "project_url": "https://github.com/odelot/Main_MiSTer",
+      "thumbnail": "assets/thumbnails/cores/retroachievement_cores.png",
+      "resolved_thumbnail": "assets/thumbnails/cores/retroachievement_cores.png",
+      "gallery": [],
+      "backend": {
+        "kind": "downloader",
+        "execution": "builtin",
+        "legacy_handler": "retroachievement_cores",
+        "modes": [
+          "online",
+          "sd_card"
+        ],
+        "actions": [
+          "install_update",
+          "check_updates",
+          "uninstall",
+          "edit_ra_cores_config"
+        ],
+        "ini": [
+          {
+            "file": "/media/fat/MiSTer.ini",
+            "section": "RA_*",
+            "values": {
+              "main": "MiSTer_RA"
+            },
+            "write": "upsert",
+            "required": true,
+            "apply_on": [
+              "install",
+              "update",
+              "repair"
+            ],
+            "phase": "before_install",
+            "uninstall": "remove_matching_keys",
+            "legacy_sections": [],
+            "reboot": false
+          }
+        ],
+        "compatibility": {
+          "adapter_id": "retroachievement_cores",
+          "source_refs": {
+            "status_online": "core.extras_ra_cores:get_ra_cores_status",
+            "status_sd": "core.extras_ra_cores:get_ra_cores_status_local",
+            "install_online": "core.extras_ra_cores:install_or_update_ra_cores",
+            "install_sd": "core.extras_ra_cores:install_or_update_ra_cores_local",
+            "uninstall_online": "core.extras_ra_cores:uninstall_ra_cores",
+            "uninstall_sd": "core.extras_ra_cores:uninstall_ra_cores_local"
+          },
+          "notes": "Preserve old core directory migration, default cfg, RA INI setup, config dialog and installed-file detection. Existing implementation is authoritative; generic fields describe the migration target and are not executed a second time.",
+          "execution_scope": "all_operations"
+        },
+        "database": {
+          "id": "theypsilon/RetroAchievementsDB_MiSTer",
+          "url": "https://raw.githubusercontent.com/theypsilon/RetroAchievementsDB_MiSTer/db/db.json.zip",
+          "presence_url": "https://raw.githubusercontent.com/theypsilon/RetroAchievementsDB_MiSTer/db/db.json.zip",
+          "registration": "existing_or_main",
+          "filter": null,
+          "scope": "named_only",
+          "batch": true
+        },
+        "detection": {
+          "method": "database_markers",
+          "marker_selection": "legacy_top3_any",
+          "require_registration": true,
+          "manual_install": "migrate_update"
+        },
+        "update": {
+          "method": "named_database",
+          "enabled": true
+        },
+        "uninstall": {
+          "method": "named_database",
+          "legacy_filter": "!all",
+          "missing_drive_retry": true
+        },
+        "requires": [
+          "install-center.v2",
+          "downloader.v1",
+          "ini.v1",
+          "builtin.retroachievement_cores"
+        ]
+      }
+    },
+    {
+      "schema_version": 2,
+      "id": "3s_arm",
+      "category": "extras",
+      "type": "extra",
+      "handler": "3s_arm",
+      "name": "3S-ARM",
+      "author": "kimchiman52",
+      "date_added": "2026-06-23T00:00:00Z",
+      "description": "3S-ARM brings Street Fighter III: 3rd Strike support to MiSTer through the 3S-ARM core and its required game resources.",
+      "visibility": "public",
+      "sort_order": 10,
+      "project_url": "https://github.com/kimchiman52/3s-mister-arm",
+      "thumbnail": "assets/thumbnails/extras/3s_arm.png",
+      "resolved_thumbnail": "assets/thumbnails/extras/3s_arm.png",
+      "gallery": [],
+      "backend": {
+        "kind": "downloader",
+        "execution": "builtin",
+        "legacy_handler": "3s_arm",
+        "modes": [
+          "online",
+          "sd_card"
+        ],
+        "actions": [
+          "install_update",
+          "check_updates",
+          "uninstall",
+          "upload_sf33rd_afs"
+        ],
+        "ini": [
+          {
+            "file": "/media/fat/MiSTer.ini",
+            "section": "3S-ARM",
+            "values": {
+              "main": "MiSTer_3S-ARM"
+            },
+            "write": "upsert",
+            "required": true,
+            "apply_on": [
+              "install",
+              "update",
+              "repair"
+            ],
+            "phase": "before_install",
+            "uninstall": "remove_matching_keys",
+            "legacy_sections": [
+              {
+                "section": "3SX",
+                "values": {
+                  "main": "MiSTer_3SX"
+                }
+              }
+            ],
+            "reboot": false
+          }
+        ],
+        "compatibility": {
+          "adapter_id": "3s_arm",
+          "source_refs": {
+            "status_online": "core.extras_3s_arm:get_3sx_status",
+            "status_sd": "core.extras_3s_arm:get_3sx_status_local",
+            "install_online": "core.extras_3s_arm:install_or_update_3sx",
+            "install_sd": "core.extras_3s_arm:install_or_update_3sx_local",
+            "uninstall_online": "core.extras_3s_arm:uninstall_3sx",
+            "uninstall_sd": "core.extras_3s_arm:uninstall_3sx_local"
+          },
+          "notes": "Preserve 3SX alias, manual/legacy migration, SF33RD.AFS and old launcher migration; INI-only repair and executable flags. Existing implementation is authoritative; generic fields describe the migration target and are not executed a second time.",
+          "execution_scope": "all_operations"
+        },
+        "database": {
+          "id": "MultiDatabases/3s-arm",
+          "url": "https://raw.githubusercontent.com/theypsilon/MultiDatabases_MiSTer/db/3s-arm/db.json",
+          "presence_url": "https://raw.githubusercontent.com/theypsilon/MultiDatabases_MiSTer/db/3s-arm/db.json",
+          "registration": "existing_or_main",
+          "filter": null,
+          "scope": "named_only",
+          "batch": true
+        },
+        "detection": {
+          "method": "database_markers",
+          "marker_selection": "legacy_top3_any",
+          "require_registration": true,
+          "manual_install": "migrate_update"
+        },
+        "update": {
+          "method": "named_database",
+          "enabled": true
+        },
+        "uninstall": {
+          "method": "named_database",
+          "legacy_filter": "!all",
+          "missing_drive_retry": true
+        },
+        "requires": [
+          "install-center.v2",
+          "downloader.v1",
+          "ini.v1",
+          "builtin.3s_arm"
+        ]
+      }
+    },
+    {
+      "schema_version": 2,
+      "id": "sonic_mania_mister",
+      "category": "extras",
+      "type": "extra",
+      "handler": "sonic_mania_mister",
+      "name": "Sonic Mania MiSTer",
+      "author": "kimchiman52",
+      "date_added": "2026-06-23T00:00:00Z",
+      "description": "Sonic Mania MiSTer lets your MiSTer run Sonic Mania using the MiSTer port, with support for the required Data.rsdk game file.",
+      "visibility": "public",
+      "sort_order": 20,
+      "project_url": "https://github.com/kimchiman52/sonic-mania-mister",
+      "thumbnail": "assets/thumbnails/extras/sonic_mania_mister.png",
+      "resolved_thumbnail": "assets/thumbnails/extras/sonic_mania_mister.png",
+      "gallery": [],
+      "backend": {
+        "kind": "downloader",
+        "execution": "builtin",
+        "legacy_handler": "sonic_mania_mister",
+        "modes": [
+          "online",
+          "sd_card"
+        ],
+        "actions": [
+          "install_update",
+          "check_updates",
+          "uninstall",
+          "upload_sonic_mania_data_rsdk"
+        ],
+        "ini": [
+          {
+            "file": "/media/fat/MiSTer.ini",
+            "section": "Sonic Mania",
+            "values": {
+              "main": "MiSTer_SonicMania"
+            },
+            "write": "upsert",
+            "required": true,
+            "apply_on": [
+              "install",
+              "update",
+              "repair"
+            ],
+            "phase": "before_install",
+            "uninstall": "remove_matching_keys",
+            "legacy_sections": [],
+            "reboot": false
+          },
+          {
+            "file": "/media/fat/MiSTer.ini",
+            "section": "Sonic Mania (4:3)",
+            "values": {
+              "main": "MiSTer_SonicMania"
+            },
+            "write": "upsert",
+            "required": true,
+            "apply_on": [
+              "install",
+              "update",
+              "repair"
+            ],
+            "phase": "before_install",
+            "uninstall": "remove_matching_keys",
+            "legacy_sections": [],
+            "reboot": false
+          }
+        ],
+        "compatibility": {
+          "adapter_id": "sonic_mania_mister",
+          "source_refs": {
+            "status_online": "core.extras_sonic_mania:get_sonic_mania_status",
+            "status_sd": "core.extras_sonic_mania:get_sonic_mania_status_local",
+            "install_online": "core.extras_sonic_mania:install_or_update_sonic_mania",
+            "install_sd": "core.extras_sonic_mania:install_or_update_sonic_mania_local",
+            "uninstall_online": "core.extras_sonic_mania:uninstall_sonic_mania",
+            "uninstall_sd": "core.extras_sonic_mania:uninstall_sonic_mania_local"
+          },
+          "notes": "Preserve legacy install migration, Data.rsdk, executable permissions and version-marker cleanup. INI-only repair before any Downloader run. Existing implementation is authoritative; generic fields describe the migration target and are not executed a second time.",
+          "execution_scope": "all_operations"
+        },
+        "database": {
+          "id": "MultiDatabases/sonic-mania",
+          "url": "https://raw.githubusercontent.com/theypsilon/MultiDatabases_MiSTer/db/sonic-mania/db.json",
+          "presence_url": "https://raw.githubusercontent.com/theypsilon/MultiDatabases_MiSTer/db/sonic-mania/db.json",
+          "registration": "existing_or_main",
+          "filter": null,
+          "scope": "named_only",
+          "batch": true
+        },
+        "detection": {
+          "method": "database_markers",
+          "marker_selection": "legacy_top3_any",
+          "require_registration": true,
+          "manual_install": "migrate_update"
+        },
+        "update": {
+          "method": "named_database",
+          "enabled": true
+        },
+        "uninstall": {
+          "method": "named_database",
+          "legacy_filter": "!all",
+          "missing_drive_retry": true
+        },
+        "requires": [
+          "install-center.v2",
+          "downloader.v1",
+          "ini.v1",
+          "builtin.sonic_mania_mister"
+        ]
+      }
+    },
+    {
+      "schema_version": 2,
+      "id": "mister_quake",
+      "category": "extras",
+      "type": "extra",
+      "handler": "mister_quake",
+      "name": "MiSTer Quake",
+      "author": "neofreno",
+      "date_added": "2026-07-08T00:00:00Z",
+      "description": "MiSTer Quake installs the Quake port for MiSTer. Provide your own PAK0.PAK and optional PAK1.PAK game data files.",
+      "tags": [
+        "quake",
+        "port",
+        "fps"
+      ],
+      "visibility": "public",
+      "sort_order": 25,
+      "project_url": "https://github.com/neofreno/Mister_Quake",
+      "thumbnail": "assets/thumbnails/extras/mister_quake.png",
+      "resolved_thumbnail": "assets/thumbnails/extras/mister_quake.png",
+      "gallery": [],
+      "backend": {
+        "kind": "downloader",
+        "execution": "builtin",
+        "legacy_handler": "mister_quake",
+        "modes": [
+          "online",
+          "sd_card"
+        ],
+        "actions": [
+          "install_update",
+          "check_updates",
+          "uninstall",
+          "upload_mister_quake_paks"
+        ],
+        "ini": [
+          {
+            "file": "/media/fat/MiSTer.ini",
+            "section": "Quake",
+            "values": {
+              "main": "MiSTer_Quake",
+              "vga_scaler": "0"
+            },
+            "write": "upsert",
+            "required": true,
+            "apply_on": [
+              "install",
+              "update",
+              "repair"
+            ],
+            "phase": "before_install",
+            "uninstall": "remove_matching_keys",
+            "legacy_sections": [],
+            "reboot": false
+          },
+          {
+            "file": "/media/fat/MiSTer.ini",
+            "section": "MiSTer_Quake",
+            "values": {
+              "main": "MiSTer_Quake",
+              "vga_scaler": "0"
+            },
+            "write": "upsert",
+            "required": true,
+            "apply_on": [
+              "install",
+              "update",
+              "repair"
+            ],
+            "phase": "before_install",
+            "uninstall": "remove_matching_keys",
+            "legacy_sections": [],
+            "reboot": false
+          }
+        ],
+        "compatibility": {
+          "adapter_id": "mister_quake",
+          "source_refs": {
+            "status_online": "core.extras_mister_quake:get_mister_quake_status",
+            "status_sd": "core.extras_mister_quake:get_mister_quake_status_local",
+            "install_online": "core.extras_mister_quake:install_or_update_mister_quake",
+            "install_sd": "core.extras_mister_quake:install_or_update_mister_quake_local",
+            "uninstall_online": "core.extras_mister_quake:uninstall_mister_quake",
+            "uninstall_sd": "core.extras_mister_quake:uninstall_mister_quake_local"
+          },
+          "notes": "Preserve manual migration, imported PAKs, executable permissions, and old version-marker cleanup; INI-only repair. Existing implementation is authoritative; generic fields describe the migration target and are not executed a second time.",
+          "execution_scope": "all_operations"
+        },
+        "database": {
+          "id": "MultiDatabases/mister-quake",
+          "url": "https://raw.githubusercontent.com/theypsilon/MultiDatabases_MiSTer/db/mister-quake/db.json",
+          "presence_url": "https://raw.githubusercontent.com/theypsilon/MultiDatabases_MiSTer/db/mister-quake/db.json",
+          "registration": "existing_or_main",
+          "filter": null,
+          "scope": "named_only",
+          "batch": true
+        },
+        "detection": {
+          "method": "database_markers",
+          "marker_selection": "legacy_top3_any",
+          "require_registration": true,
+          "manual_install": "migrate_update"
+        },
+        "update": {
+          "method": "named_database",
+          "enabled": true
+        },
+        "uninstall": {
+          "method": "named_database",
+          "legacy_filter": "!all",
+          "missing_drive_retry": true
+        },
+        "requires": [
+          "install-center.v2",
+          "downloader.v1",
+          "ini.v1",
+          "builtin.mister_quake"
+        ]
+      }
+    },
+    {
+      "schema_version": 2,
+      "id": "mister_duke3d",
+      "category": "extras",
+      "type": "extra",
+      "handler": "mister_duke3d",
+      "name": "MiSTer Duke3D",
+      "author": "neofreno",
+      "date_added": "2026-07-19T00:00:00Z",
+      "description": "MiSTer Duke3D installs the Duke Nukem 3D port for MiSTer. Provide your own DUKE3D.GRP game data file.",
+      "tags": [
+        "duke3d",
+        "port",
+        "fps"
+      ],
+      "visibility": "public",
+      "sort_order": 30,
+      "project_url": "https://github.com/neofreno/Mister_Duke3d",
+      "thumbnail": "assets/thumbnails/extras/mister_duke3d.png",
+      "resolved_thumbnail": "assets/thumbnails/extras/mister_duke3d.png",
+      "gallery": [],
+      "backend": {
+        "kind": "downloader",
+        "execution": "builtin",
+        "legacy_handler": "mister_duke3d",
+        "modes": [
+          "online",
+          "sd_card"
+        ],
+        "actions": [
+          "install_update",
+          "check_updates",
+          "uninstall",
+          "upload_mister_duke3d_grp"
+        ],
+        "ini": [
+          {
+            "file": "/media/fat/MiSTer.ini",
+            "section": "DUKE3D",
+            "values": {
+              "main": "Mister_duke3d",
+              "vga_scaler": "0"
+            },
+            "write": "upsert",
+            "required": true,
+            "apply_on": [
+              "install",
+              "update",
+              "repair"
+            ],
+            "phase": "before_install",
+            "uninstall": "remove_matching_keys",
+            "legacy_sections": [],
+            "reboot": false
+          },
+          {
+            "file": "/media/fat/MiSTer.ini",
+            "section": "Mister_duke3d",
+            "values": {
+              "main": "Mister_duke3d",
+              "vga_scaler": "0"
+            },
+            "write": "upsert",
+            "required": true,
+            "apply_on": [
+              "install",
+              "update",
+              "repair"
+            ],
+            "phase": "before_install",
+            "uninstall": "remove_matching_keys",
+            "legacy_sections": [],
+            "reboot": false
+          }
+        ],
+        "compatibility": {
+          "adapter_id": "mister_duke3d",
+          "source_refs": {
+            "status_online": "core.extras_mister_duke3d:get_mister_duke3d_status",
+            "status_sd": "core.extras_mister_duke3d:get_mister_duke3d_status_local",
+            "install_online": "core.extras_mister_duke3d:install_or_update_mister_duke3d",
+            "install_sd": "core.extras_mister_duke3d:install_or_update_mister_duke3d_local",
+            "uninstall_online": "core.extras_mister_duke3d:uninstall_mister_duke3d",
+            "uninstall_sd": "core.extras_mister_duke3d:uninstall_mister_duke3d_local"
+          },
+          "notes": "Preserve manual migration, DUKE3D.GRP, executable permissions, version-marker cleanup; INI-only repair. Existing implementation is authoritative; generic fields describe the migration target and are not executed a second time.",
+          "execution_scope": "all_operations"
+        },
+        "database": {
+          "id": "MultiDatabases/duke3d",
+          "url": "https://raw.githubusercontent.com/theypsilon/MultiDatabases_MiSTer/db/duke3d/db.json",
+          "presence_url": "https://raw.githubusercontent.com/theypsilon/MultiDatabases_MiSTer/db/duke3d/db.json",
+          "registration": "existing_or_main",
+          "filter": null,
+          "scope": "named_only",
+          "batch": true
+        },
+        "detection": {
+          "method": "database_markers",
+          "marker_selection": "legacy_top3_any",
+          "require_registration": true,
+          "manual_install": "migrate_update"
+        },
+        "update": {
+          "method": "named_database",
+          "enabled": true
+        },
+        "uninstall": {
+          "method": "named_database",
+          "legacy_filter": "!all",
+          "missing_drive_retry": true
+        },
+        "requires": [
+          "install-center.v2",
+          "downloader.v1",
+          "ini.v1",
+          "builtin.mister_duke3d"
+        ]
+      }
+    },
+    {
+      "schema_version": 2,
+      "id": "zaparoo_frontend",
+      "category": "extras",
+      "type": "extra",
+      "handler": "zaparoo_frontend",
+      "name": "Zaparoo Frontend",
+      "author": "Wizzo",
+      "date_added": "2026-06-23T00:00:00Z",
+      "description": "Zaparoo Frontend is a MiSTer frontend that provides a controller-friendly interface for browsing and launching your games, media, and other MiSTer content, with artwork support.\n\nMake sure you are using the latest version of Zaparoo before installing or updating Zaparoo Frontend.",
+      "visibility": "public",
+      "sort_order": 30,
+      "project_url": "https://github.com/ZaparooProject/zaparoo-frontend",
+      "thumbnail": "assets/thumbnails/extras/zaparoo_frontend.png",
+      "resolved_thumbnail": "assets/thumbnails/extras/zaparoo_frontend.png",
+      "gallery": [],
+      "backend": {
+        "kind": "custom",
+        "execution": "builtin",
+        "legacy_handler": "zaparoo_frontend",
+        "modes": [
+          "online",
+          "sd_card"
+        ],
+        "actions": [
+          "install_update",
+          "enable_zaparoo_frontend",
+          "disable_zaparoo_frontend"
+        ],
+        "ini": [
+          {
+            "file": "/media/fat/MiSTer.ini",
+            "section": "MiSTer",
+            "values": {
+              "main": "zaparoo/MiSTer_Zaparoo"
+            },
+            "write": "upsert",
+            "required": false,
+            "apply_on": [
+              "install",
+              "update"
+            ],
+            "phase": "before_install",
+            "uninstall": "remove_matching_keys",
+            "legacy_sections": [],
+            "reboot": false
+          }
+        ],
+        "compatibility": {
+          "adapter_id": "zaparoo_frontend",
+          "source_refs": {
+            "status_online": "core.extras_zaparoo_launcher:get_zaparoo_launcher_status",
+            "status_sd": "core.extras_zaparoo_launcher:get_zaparoo_launcher_status_local",
+            "install_online": "core.extras_zaparoo_launcher:install_or_update_zaparoo_launcher",
+            "install_sd": "core.extras_zaparoo_launcher:install_or_update_zaparoo_launcher_local",
+            "uninstall_online": "core.extras_zaparoo_launcher:uninstall_zaparoo_launcher",
+            "uninstall_sd": "core.extras_zaparoo_launcher:uninstall_zaparoo_launcher_local"
+          },
+          "notes": "Enable/disable only; no separate uninstall button or update check. Shares Zaparoo database. Keep alternate launcher migration and main menu INI cleanup in the existing adapter. Existing implementation is authoritative; generic fields describe the migration target and are not executed a second time.",
+          "execution_scope": "all_operations"
+        },
+        "database": {
+          "id": "ZaparooProject/Zaparoo_MiSTer",
+          "url": "https://raw.githubusercontent.com/ZaparooProject/Zaparoo_MiSTer/db/db.json.zip",
+          "presence_url": "https://raw.githubusercontent.com/ZaparooProject/Zaparoo_MiSTer/db/db.json.zip",
+          "registration": "existing_or_main",
+          "filter": null,
+          "scope": "named_only",
+          "batch": true,
+          "shared_with": "zaparoo"
+        },
+        "detection": {
+          "method": "builtin"
+        },
+        "update": {
+          "method": "none",
+          "enabled": false
+        },
+        "uninstall": {
+          "method": "builtin"
+        },
+        "requires": [
+          "install-center.v2",
+          "custom.v1",
+          "ini.v1",
+          "builtin.zaparoo_frontend"
+        ]
+      }
+    },
+    {
+      "schema_version": 2,
+      "id": "dreamster",
+      "category": "extras",
+      "type": "extra",
+      "handler": "dreamster",
+      "name": "DreamSTer",
+      "author": "skmp",
+      "date_added": "2026-07-18T00:00:00Z",
+      "description": "DreamSTer is an emulation core that uses partial FPGA output to run Dreamcast software on MiSTer. It is currently in pre-release.",
+      "visibility": "public",
+      "sort_order": 40,
+      "project_url": "https://github.com/skmp/DreamSTer",
+      "thumbnail": "assets/thumbnails/extras/dreamster.png",
+      "resolved_thumbnail": "assets/thumbnails/extras/dreamster.png",
+      "gallery": [],
+      "backend": {
+        "kind": "downloader",
+        "execution": "builtin",
+        "legacy_handler": "dreamster",
+        "modes": [
+          "online",
+          "sd_card"
+        ],
+        "actions": [
+          "install_update",
+          "check_updates",
+          "uninstall",
+          "upload_dreamster_bios"
+        ],
+        "ini": [],
+        "compatibility": {
+          "adapter_id": "dreamster",
+          "source_refs": {
+            "status_online": "core.extras_dreamster:get_dreamster_status",
+            "status_sd": "core.extras_dreamster:get_dreamster_status_local",
+            "install_online": "core.extras_dreamster:install_or_update_dreamster",
+            "install_sd": "core.extras_dreamster:install_or_update_dreamster_local",
+            "uninstall_online": "core.extras_dreamster:uninstall_dreamster",
+            "uninstall_sd": "core.extras_dreamster:uninstall_dreamster_local"
+          },
+          "notes": "Preserve existing BIOS, manual migration and post-install runtime/launcher preparation. Existing implementation is authoritative; generic fields describe the migration target and are not executed a second time.",
+          "execution_scope": "all_operations"
+        },
+        "database": {
+          "id": "MultiDatabases/dreamster",
+          "url": "https://raw.githubusercontent.com/theypsilon/MultiDatabases_MiSTer/db/dreamster/db.json",
+          "presence_url": "https://raw.githubusercontent.com/theypsilon/MultiDatabases_MiSTer/db/dreamster/db.json",
+          "registration": "existing_or_main",
+          "filter": null,
+          "scope": "named_only",
+          "batch": true
+        },
+        "detection": {
+          "method": "database_markers",
+          "marker_selection": "legacy_top3_any",
+          "require_registration": true,
+          "manual_install": "migrate_update"
+        },
+        "update": {
+          "method": "named_database",
+          "enabled": true
+        },
+        "uninstall": {
+          "method": "named_database",
+          "legacy_filter": "!all",
+          "missing_drive_retry": true
+        },
+        "requires": [
+          "install-center.v2",
+          "downloader.v1",
+          "builtin.dreamster"
+        ]
+      }
+    },
+    {
+      "schema_version": 2,
+      "id": "solarus",
+      "category": "extras",
+      "type": "extra",
+      "handler": "solarus",
+      "name": "Solarus",
+      "author": "gmcnaught",
+      "date_added": "2026-07-30T00:00:00Z",
+      "description": "A port of the Solarus 2D action-RPG engine to MiSTer FPGA. Solarus is the open-source Zelda-like engine behind The Legend of Zelda: Mystery of Solarus DX, Ocean's Heart, Yarntown, and many more games.",
+      "visibility": "public",
+      "sort_order": 160,
+      "project_url": "https://github.com/gmcnaught/solarus-mister",
+      "thumbnail": "assets/thumbnails/extras/solarus.png",
+      "resolved_thumbnail": "assets/thumbnails/extras/solarus.png",
+      "gallery": [],
+      "backend": {
+        "kind": "downloader",
+        "execution": "declarative",
+        "legacy_handler": "solarus",
+        "modes": [
+          "online",
+          "sd_card"
+        ],
+        "actions": [
+          "install_update",
+          "check_updates",
+          "uninstall"
+        ],
+        "ini": [],
+        "compatibility": {
+          "adapter_id": "solarus",
+          "source_refs": {
+            "status_online": "core.extras_solarus:get_solarus_status",
+            "status_sd": "core.extras_solarus:get_solarus_status_local",
+            "install_online": "core.extras_solarus:install_or_update_solarus",
+            "install_sd": "core.extras_solarus:install_or_update_solarus_local",
+            "uninstall_online": "core.extras_solarus:uninstall_solarus",
+            "uninstall_sd": "core.extras_solarus:uninstall_solarus_local"
+          },
+          "notes": "Preserve existing named inspection fallback and registration state; generic marker path first, legacy fallback when unrecognized.",
+          "execution_scope": "fallback_until_parity_verified"
+        },
+        "database": {
+          "id": "MultiDatabases/solarus",
+          "url": "https://raw.githubusercontent.com/theypsilon/MultiDatabases_MiSTer/db/solarus/db.json",
+          "presence_url": "https://raw.githubusercontent.com/theypsilon/MultiDatabases_MiSTer/db/solarus/db.json",
+          "registration": "existing_or_main",
+          "filter": null,
+          "scope": "named_only",
+          "batch": true
+        },
+        "detection": {
+          "method": "database_markers",
+          "marker_selection": "legacy_top3_any",
+          "require_registration": true,
+          "manual_install": "migrate_update",
+          "unknown_markers": "builtin_fallback"
+        },
+        "update": {
+          "method": "named_database",
+          "enabled": true
+        },
+        "uninstall": {
+          "method": "named_database",
+          "legacy_filter": "!all",
+          "missing_drive_retry": true
+        },
+        "requires": [
+          "install-center.v2",
+          "downloader.v1"
+        ]
+      }
+    },
+    {
+      "schema_version": 2,
+      "id": "mister_dvd",
+      "category": "extras",
+      "type": "extra",
+      "handler": "mister_dvd",
+      "name": "MiSTer DVD",
+      "author": "owenb321",
+      "date_added": "2026-08-30T00:00:00Z",
+      "description": "MiSTer DVD is an FPGA DVD-Video player core built on MiSTer_MPEG2 and Koen De Vleeschauwer's MPEG2FPGA hardware decoder. DVD video, disc menus, navigation, subtitles, and audio are handled in FPGA fabric rather than by an ARM-side player.",
+      "visibility": "public",
+      "sort_order": 170,
+      "project_url": "https://github.com/owenb321/MiSTer_DVD",
+      "thumbnail": "assets/thumbnails/extras/mister_dvd.png",
+      "resolved_thumbnail": "assets/thumbnails/extras/mister_dvd.png",
+      "gallery": [],
+      "backend": {
+        "kind": "downloader",
+        "execution": "builtin",
+        "legacy_handler": "mister_dvd",
+        "modes": [
+          "online",
+          "sd_card"
+        ],
+        "actions": [
+          "install_update",
+          "check_updates",
+          "uninstall"
+        ],
+        "ini": [
+          {
+            "file": "/media/fat/MiSTer.ini",
+            "section": "DVD",
+            "values": {
+              "main": "MiSTer_DVDcss"
+            },
+            "write": "upsert",
+            "required": true,
+            "apply_on": [
+              "install",
+              "update",
+              "repair"
+            ],
+            "phase": "after_install",
+            "uninstall": "remove_matching_keys",
+            "legacy_sections": [],
+            "reboot": false
+          }
+        ],
+        "compatibility": {
+          "adapter_id": "mister_dvd",
+          "source_refs": {
+            "status_online": "core.extras_mister_dvd:get_mister_dvd_status",
+            "status_sd": "core.extras_mister_dvd:get_mister_dvd_status_local",
+            "install_online": "core.extras_mister_dvd:install_or_update_mister_dvd",
+            "install_sd": "core.extras_mister_dvd:install_or_update_mister_dvd_local",
+            "uninstall_online": "core.extras_mister_dvd:uninstall_mister_dvd",
+            "uninstall_sd": "core.extras_mister_dvd:uninstall_mister_dvd_local"
+          },
+          "notes": "Preserve INI-only repair, native uninstall and matching INI cleanup; shared DVD configuration must not be overwritten. Existing implementation is authoritative; generic fields describe the migration target and are not executed a second time.",
+          "execution_scope": "all_operations"
+        },
+        "database": {
+          "id": "MultiDatabases/mister-dvd",
+          "url": "https://raw.githubusercontent.com/theypsilon/MultiDatabases_MiSTer/db/mister-dvd/db.json",
+          "presence_url": "https://raw.githubusercontent.com/theypsilon/MultiDatabases_MiSTer/db/mister-dvd/db.json",
+          "registration": "existing_or_main",
+          "filter": null,
+          "scope": "named_only",
+          "batch": true
+        },
+        "detection": {
+          "method": "database_markers",
+          "marker_selection": "legacy_top3_any",
+          "require_registration": true,
+          "manual_install": "migrate_update"
+        },
+        "update": {
+          "method": "named_database",
+          "enabled": true
+        },
+        "uninstall": {
+          "method": "named_database",
+          "legacy_filter": "!all",
+          "missing_drive_retry": true
+        },
+        "requires": [
+          "install-center.v2",
+          "downloader.v1",
+          "ini.v1",
+          "builtin.mister_dvd"
+        ]
+      }
+    },
+    {
+      "schema_version": 2,
+      "id": "dvd_player",
+      "category": "extras",
+      "type": "extra",
+      "handler": "dvd_player",
+      "name": "DVD-Player",
+      "author": "joedaniels198512-gif",
+      "date_added": "2026-09-01T00:00:00Z",
+      "description": "DVD-Player is a hybrid DVD-Video core for MiSTer and SuperStation One, combining an FPGA companion core with ARM-side DVD playback and navigation software. It supports physical DVDs and DVD-Video ISOs, authored menus, PAL and NTSC, subtitles, audio-track switching, and HDMI or CRT output.",
+      "visibility": "public",
+      "sort_order": 180,
+      "project_url": "https://github.com/joedaniels198512-gif/dvd-core",
+      "thumbnail": "assets/thumbnails/extras/dvd_player.png",
+      "resolved_thumbnail": "assets/thumbnails/extras/dvd_player.png",
+      "gallery": [],
+      "backend": {
+        "kind": "downloader",
+        "execution": "builtin",
+        "legacy_handler": "dvd_player",
+        "modes": [
+          "online",
+          "sd_card"
+        ],
+        "actions": [
+          "install_update",
+          "check_updates",
+          "uninstall",
+          "upload_dvd_player_libdvdcss"
+        ],
+        "ini": [
+          {
+            "file": "/media/fat/MiSTer.ini",
+            "section": "DVD-Player",
+            "values": {
+              "main": "MiSTer_DVD"
+            },
+            "write": "upsert",
+            "required": true,
+            "apply_on": [
+              "install",
+              "update",
+              "repair"
+            ],
+            "phase": "after_install",
+            "uninstall": "remove_matching_keys",
+            "legacy_sections": [],
+            "reboot": false
+          }
+        ],
+        "compatibility": {
+          "adapter_id": "dvd_player",
+          "source_refs": {
+            "status_online": "core.extras_dvd_player:get_dvd_player_status",
+            "status_sd": "core.extras_dvd_player:get_dvd_player_status_local",
+            "install_online": "core.extras_dvd_player:install_or_update_dvd_player",
+            "install_sd": "core.extras_dvd_player:install_or_update_dvd_player_local",
+            "uninstall_online": "core.extras_dvd_player:uninstall_dvd_player",
+            "uninstall_sd": "core.extras_dvd_player:uninstall_dvd_player_local"
+          },
+          "notes": "Preserve libdvdcss upload and cleanup, INI-only repair and current reboot/result behaviour. Existing implementation is authoritative; generic fields describe the migration target and are not executed a second time.",
+          "execution_scope": "all_operations"
+        },
+        "database": {
+          "id": "MultiDatabases/dvd-player",
+          "url": "https://raw.githubusercontent.com/theypsilon/MultiDatabases_MiSTer/db/dvd-player/db.json",
+          "presence_url": "https://raw.githubusercontent.com/theypsilon/MultiDatabases_MiSTer/db/dvd-player/db.json",
+          "registration": "existing_or_main",
+          "filter": null,
+          "scope": "named_only",
+          "batch": true
+        },
+        "detection": {
+          "method": "database_markers",
+          "marker_selection": "legacy_top3_any",
+          "require_registration": true,
+          "manual_install": "migrate_update"
+        },
+        "update": {
+          "method": "named_database",
+          "enabled": true
+        },
+        "uninstall": {
+          "method": "named_database",
+          "legacy_filter": "!all",
+          "missing_drive_retry": true
+        },
+        "requires": [
+          "install-center.v2",
+          "downloader.v1",
+          "ini.v1",
+          "builtin.dvd_player"
+        ]
+      }
+    },
+    {
+      "schema_version": 2,
+      "id": "mister_emby",
+      "category": "extras",
+      "type": "extra",
+      "handler": "mister_emby",
+      "name": "MiSTerEmby",
+      "author": "freemchr",
+      "date_added": "2026-10-24T00:00:00Z",
+      "description": "MiSTerEmby is an Emby client for MiSTer FPGA. Browse movies, TV, music and music video libraries and play them on a CRT, with transcoding handled by your Emby server. Configure the server address after installation, then sign in using the on-screen PIN at emby.media/pin. Updates are managed by Downloader/update_all.",
+      "visibility": "public",
+      "sort_order": 180,
+      "project_url": "https://github.com/freemchr/MiSTerEmby",
+      "thumbnail": "assets/thumbnails/extras/mister_emby.png",
+      "resolved_thumbnail": "assets/thumbnails/extras/mister_emby.png",
+      "gallery": [],
+      "backend": {
+        "kind": "downloader",
+        "execution": "builtin",
+        "legacy_handler": "mister_emby",
+        "modes": [
+          "online",
+          "sd_card"
+        ],
+        "actions": [
+          "install_update",
+          "check_updates",
+          "uninstall",
+          "configure_mister_emby"
+        ],
+        "ini": [],
+        "compatibility": {
+          "adapter_id": "mister_emby",
+          "source_refs": {
+            "status_online": "core.extras_mister_emby:get_misteremby_status",
+            "status_sd": "core.extras_mister_emby:get_misteremby_status",
+            "install_online": "core.extras_mister_emby:install_or_update_misteremby",
+            "install_sd": "core.extras_mister_emby:install_or_update_misteremby_local",
+            "uninstall_online": "core.extras_mister_emby:uninstall_misteremby",
+            "uninstall_sd": "core.extras_mister_emby:uninstall_misteremby_local"
+          },
+          "notes": "Existing status and uninstall adapter removes the MiSTerEmby directory and script in addition to the database; preserve server configuration dialog. Existing implementation is authoritative; generic fields describe the migration target and are not executed a second time.",
+          "execution_scope": "all_operations"
+        },
+        "database": {
+          "id": "freemchr/misteremby",
+          "url": "https://raw.githubusercontent.com/freemchr/MiSTerEmby/db/db.json",
+          "presence_url": "https://raw.githubusercontent.com/freemchr/MiSTerEmby/db/db.json",
+          "registration": "existing_or_main",
+          "filter": null,
+          "scope": "named_only",
+          "batch": true
+        },
+        "detection": {
+          "method": "database_markers",
+          "marker_selection": "legacy_top3_any",
+          "require_registration": true,
+          "manual_install": "migrate_update"
+        },
+        "update": {
+          "method": "named_database",
+          "enabled": true
+        },
+        "uninstall": {
+          "method": "named_database",
+          "legacy_filter": "!all",
+          "missing_drive_retry": true
+        },
+        "requires": [
+          "install-center.v2",
+          "downloader.v1",
+          "builtin.mister_emby"
+        ]
+      }
+    },
+    {
+      "schema_version": 2,
+      "id": "misterzine_frontend",
+      "category": "extras",
+      "type": "extra",
+      "handler": "misterzine_frontend",
+      "name": "MiSTerZine Frontend",
+      "author": "Matija Erceg",
+      "date_added": "2026-09-15T00:00:00Z",
+      "description": "Browse MiSTer cores and arcade releases directly on your MiSTer, with release tracking, screenshots, installed/update status, and game launching.",
+      "visibility": "public",
+      "sort_order": 190,
+      "project_url": "https://github.com/matijaerceg/misterzine-on-device",
+      "thumbnail": "assets/thumbnails/extras/misterzine_frontend.png",
+      "resolved_thumbnail": "assets/thumbnails/extras/misterzine_frontend.png",
+      "gallery": [
+        "assets/gallery/extras/misterzine_frontend_01.png",
+        "assets/gallery/extras/misterzine_frontend_02.png",
+        "assets/gallery/extras/misterzine_frontend_03.png"
+      ],
+      "backend": {
+        "kind": "downloader",
+        "execution": "builtin",
+        "legacy_handler": "misterzine_frontend",
+        "modes": [
+          "online",
+          "sd_card"
+        ],
+        "actions": [
+          "install_update",
+          "check_updates",
+          "uninstall"
+        ],
+        "ini": [],
+        "compatibility": {
+          "adapter_id": "misterzine_frontend",
+          "source_refs": {
+            "status_online": "core.extras_misterzine_frontend:get_misterzine_frontend_status",
+            "status_sd": "core.extras_misterzine_frontend:get_misterzine_frontend_status_local",
+            "install_online": "core.extras_misterzine_frontend:install_or_update_misterzine_frontend",
+            "install_sd": "core.extras_misterzine_frontend:install_or_update_misterzine_frontend_local",
+            "uninstall_online": "core.extras_misterzine_frontend:uninstall_misterzine_frontend",
+            "uninstall_sd": "core.extras_misterzine_frontend:uninstall_misterzine_frontend_local"
+          },
+          "notes": "Preserve explicit empty filter, menu MGL/startup handling and existing setup/cleanup helpers; do not introduce a new UI action. Existing implementation is authoritative; generic fields describe the migration target and are not executed a second time.",
+          "execution_scope": "all_operations"
+        },
+        "database": {
+          "id": "misterzine",
+          "url": "https://github.com/matijaerceg/misterzine-on-device/releases/latest/download/misterzine.json.zip",
+          "presence_url": "https://github.com/matijaerceg/misterzine-on-device/releases/latest/download/misterzine.json.zip",
+          "registration": "existing_or_main",
+          "filter": "",
+          "scope": "named_only",
+          "batch": false
+        },
+        "detection": {
+          "method": "database_markers",
+          "marker_selection": "legacy_top3_any",
+          "require_registration": true,
+          "manual_install": "migrate_update"
+        },
+        "update": {
+          "method": "named_database",
+          "enabled": true
+        },
+        "uninstall": {
+          "method": "named_database",
+          "legacy_filter": "!all",
+          "missing_drive_retry": true
+        },
+        "requires": [
+          "install-center.v2",
+          "downloader.v1",
+          "builtin.misterzine_frontend"
+        ]
+      }
+    },
+    {
+      "schema_version": 2,
+      "id": "mistervision",
+      "category": "extras",
+      "type": "extra",
+      "handler": "declarative",
+      "name": "MiSTerVision",
+      "author": "trentnix",
+      "date_added": "2026-12-30T00:00:00Z",
+      "description": "A Jellyfin and Plex client for MiSTer FPGA, designed for CRT televisions with support for HDMI displays. Browse and play movies, TV shows, music, photos and other media directly from your own media server.",
+      "visibility": "public",
+      "sort_order": 200,
+      "backend": {
+        "kind": "downloader",
+        "execution": "declarative",
+        "modes": [
+          "online",
+          "sd_card"
+        ],
+        "requires": [
+          "install-center.v2",
+          "downloader.v1"
+        ],
+        "actions": [
+          "install_update",
+          "check_updates",
+          "uninstall"
+        ],
+        "ini": [],
+        "database": {
+          "id": "MultiDatabases/mister-vision",
+          "url": "https://raw.githubusercontent.com/theypsilon/MultiDatabases_MiSTer/db/mister-vision/db.json",
+          "presence_url": "https://raw.githubusercontent.com/theypsilon/MultiDatabases_MiSTer/db/mister-vision/db.json",
+          "registration": "existing_or_main",
+          "filter": null,
+          "scope": "named_only",
+          "batch": true
+        },
+        "detection": {
+          "method": "database_markers",
+          "marker_selection": "explicit",
+          "require_registration": true,
+          "manual_install": "migrate_update",
+          "unknown_markers": "unknown",
+          "paths": [
+            "/media/fat/Scripts/MiSTerVision.sh",
+            "/media/fat/mistervision/mistervision"
+          ],
+          "match": "all"
+        },
+        "update": {
+          "method": "named_database",
+          "enabled": true
+        },
+        "uninstall": {
+          "method": "named_database",
+          "legacy_filter": "!all",
+          "missing_drive_retry": true
+        }
+      },
+      "project_url": "https://github.com/trentnix/mistervision",
+      "thumbnail": "assets/thumbnails/extras/mistervision.png",
+      "resolved_thumbnail": "assets/thumbnails/extras/mistervision.png",
+      "gallery": []
+    },
+    {
+      "schema_version": 2,
+      "id": "8bit_table_tennis",
+      "category": "roms",
+      "type": "rom",
+      "handler": "rom_install",
+      "name": "8-Bit Table Tennis",
+      "author": "Michael Billington",
+      "date_added": "2026-06-23T00:00:00Z",
+      "description": "A homebrew two-player table tennis game for the Nintendo Entertainment System.",
+      "visibility": "public",
+      "sort_order": 10,
+      "official_url": "https://github.com/mike42/8bit-table-tennis",
+      "version": "1.0",
+      "system": "NES",
+      "genres": [
+        "Sports",
+        "Homebrew"
+      ],
+      "redistribution_status": "license",
+      "license_name": "MIT",
+      "license_url": "https://github.com/mike42/8bit-table-tennis/blob/master/LICENSE",
+      "source_url": null,
+      "redistribution_notes": "The project is distributed under the MIT license.",
+      "default_install_path": "/games/NES",
+      "allow_custom_install_path": true,
+      "download": {
+        "url": "https://github.com/mike42/8bit-table-tennis/releases/download/v1.0/table_tennis_v1.0.nes",
+        "type": "file"
+      },
+      "thumbnail": "assets/thumbnails/roms/8bit_table_tennis.png",
+      "resolved_thumbnail": "assets/thumbnails/roms/8bit_table_tennis.png",
+      "gallery": [],
+      "backend": {
+        "kind": "rom",
+        "execution": "declarative",
+        "legacy_handler": "rom_install",
+        "modes": [
+          "online",
+          "sd_card"
+        ],
+        "actions": [
+          "choose_install_folder",
+          "install_update",
+          "uninstall"
+        ],
+        "ini": [],
+        "compatibility": {
+          "adapter_id": "rom_install",
+          "source_refs": {
+            "status": "core.install_center:check_rom_status",
+            "install": "core.install_center:install_rom_item",
+            "uninstall": "core.install_center:uninstall_rom_item"
+          },
+          "notes": "Reuse current scoped operation and status semantics until equivalence is tested.",
+          "execution_scope": "fallback_until_parity_verified"
+        },
+        "detection": {
+          "method": "rom_manifest"
+        },
+        "update": {
+          "method": "rom_manifest_version",
+          "enabled": true
+        },
+        "uninstall": {
+          "method": "rom_manifest"
+        },
+        "requires": [
+          "install-center.v2",
+          "rom.v1"
+        ]
+      }
+    },
+    {
+      "schema_version": 2,
+      "id": "update_all",
+      "category": "scripts",
+      "type": "script",
+      "handler": "update_all",
+      "name": "update_all",
+      "author": "theypsilon",
+      "date_added": "2026-06-23T00:00:00Z",
+      "description": "update_all keeps your MiSTer FPGA setup up to date by downloading cores, scripts, databases, tools, and optional community content from configured update sources.",
+      "visibility": "public",
+      "sort_order": 10,
+      "project_url": "https://github.com/theypsilon/Update_All_MiSTer",
+      "thumbnail": "assets/thumbnails/scripts/update_all.png",
+      "resolved_thumbnail": "assets/thumbnails/scripts/update_all.png",
+      "gallery": [],
+      "backend": {
+        "kind": "script",
+        "execution": "builtin",
+        "legacy_handler": "update_all",
+        "modes": [
+          "online",
+          "sd_card"
+        ],
+        "actions": [
+          "install_update",
+          "uninstall",
+          "configure_update_all",
+          "run_update_all"
+        ],
+        "ini": [],
+        "compatibility": {
+          "adapter_id": "update_all",
+          "source_refs": {
+            "install_online": "core.scripts_actions:install_update_all",
+            "install_sd": "core.scripts_actions:install_update_all_local",
+            "uninstall_online": "core.scripts_actions:uninstall_update_all",
+            "uninstall_sd": "core.scripts_actions:uninstall_update_all_local"
+          },
+          "notes": "Preserve release asset selection, configuration bootstrap and explicit Run / Run Offline. Only this entry can run full Update All. Existing implementation is authoritative; generic fields describe the migration target and are not executed a second time.",
+          "execution_scope": "all_operations"
+        },
+        "files": [
+          {
+            "source": {
+              "kind": "github_release",
+              "repo": "theypsilon/Update_All_MiSTer",
+              "asset_suffix": ".sh"
+            },
+            "path": "/media/fat/Scripts/update_all.sh",
+            "executable": true
+          }
+        ],
+        "detection": {
+          "method": "file_exists",
+          "paths": [
+            "/media/fat/Scripts/update_all.sh"
+          ],
+          "match": "all"
+        },
+        "update": {
+          "method": "none",
+          "enabled": false
+        },
+        "uninstall": {
+          "method": "tracked_files"
+        },
+        "requires": [
+          "install-center.v2",
+          "script.v1",
+          "builtin.update_all"
+        ]
+      }
+    },
+    {
+      "schema_version": 2,
+      "id": "zaparoo",
+      "category": "scripts",
+      "type": "script",
+      "handler": "zaparoo",
+      "name": "zaparoo",
+      "author": "Wizzo",
+      "date_added": "2026-06-23T00:00:00Z",
+      "description": "Zaparoo lets you launch games, media, scripts, and other MiSTer content by scanning NFC cards, tags, barcodes, or other supported readers. It also allows MiSTer Companion to launch games remotely from the ZapScripts tab.",
+      "visibility": "public",
+      "sort_order": 20,
+      "project_url": "https://github.com/ZaparooProject/zaparoo-core",
+      "thumbnail": "assets/thumbnails/scripts/zaparoo.png",
+      "resolved_thumbnail": "assets/thumbnails/scripts/zaparoo.png",
+      "gallery": [],
+      "backend": {
+        "kind": "downloader",
+        "execution": "builtin",
+        "legacy_handler": "zaparoo",
+        "modes": [
+          "online",
+          "sd_card"
+        ],
+        "actions": [
+          "install_update",
+          "check_updates",
+          "uninstall",
+          "enable_zaparoo_service",
+          "open_zaparoo_web_interface"
+        ],
+        "ini": [],
+        "compatibility": {
+          "adapter_id": "zaparoo",
+          "source_refs": {
+            "install_online": "core.scripts_actions:install_zaparoo",
+            "install_sd": "core.scripts_actions:install_zaparoo_local",
+            "uninstall_online": "core.scripts_actions:uninstall_zaparoo",
+            "uninstall_sd": "core.scripts_actions:uninstall_zaparoo_local"
+          },
+          "notes": "Preserve service/startup state, frontend removal, version checking and named database behaviour; shared database with Zaparoo Frontend. Existing implementation is authoritative; generic fields describe the migration target and are not executed a second time.",
+          "execution_scope": "all_operations"
+        },
+        "database": {
+          "id": "ZaparooProject/Zaparoo_MiSTer",
+          "url": "https://raw.githubusercontent.com/ZaparooProject/Zaparoo_MiSTer/db/db.json.zip",
+          "presence_url": "https://raw.githubusercontent.com/ZaparooProject/Zaparoo_MiSTer/db/db.json.zip",
+          "registration": "existing_or_main",
+          "filter": null,
+          "scope": "named_only",
+          "batch": true
+        },
+        "detection": {
+          "method": "database_markers",
+          "marker_selection": "legacy_top3_any",
+          "require_registration": true,
+          "manual_install": "migrate_update"
+        },
+        "update": {
+          "method": "named_database",
+          "enabled": true
+        },
+        "uninstall": {
+          "method": "named_database",
+          "legacy_filter": "!all",
+          "missing_drive_retry": true
+        },
+        "requires": [
+          "install-center.v2",
+          "downloader.v1",
+          "builtin.zaparoo"
+        ]
+      }
+    },
+    {
+      "schema_version": 2,
+      "id": "migrate_sd",
+      "category": "scripts",
+      "type": "script",
+      "handler": "migrate_sd",
+      "name": "migrate_sd",
+      "author": "Natrox",
+      "date_added": "2026-06-23T00:00:00Z",
+      "description": "migrate_sd helps migrate an existing MiSTer SD card setup to another SD card, such as when moving to a larger card.",
+      "visibility": "public",
+      "sort_order": 30,
+      "project_url": "https://github.com/Natrox/MiSTer_Utils_Natrox",
+      "thumbnail": "assets/thumbnails/scripts/migrate_sd.png",
+      "resolved_thumbnail": "assets/thumbnails/scripts/migrate_sd.png",
+      "gallery": [],
+      "backend": {
+        "kind": "script",
+        "execution": "declarative",
+        "legacy_handler": "migrate_sd",
+        "modes": [
+          "online",
+          "sd_card"
+        ],
+        "actions": [
+          "install_update",
+          "uninstall"
+        ],
+        "ini": [],
+        "compatibility": {
+          "adapter_id": "migrate_sd",
+          "source_refs": {
+            "install_online": "core.scripts_actions:install_migrate_sd",
+            "install_sd": "core.scripts_actions:install_migrate_sd_local",
+            "uninstall_online": "core.scripts_actions:uninstall_migrate_sd",
+            "uninstall_sd": "core.scripts_actions:uninstall_migrate_sd_local"
+          },
+          "notes": "Reuse current scoped operation and status semantics until equivalence is tested.",
+          "execution_scope": "fallback_until_parity_verified"
+        },
+        "files": [
+          {
+            "source": {
+              "kind": "url",
+              "url": "https://raw.githubusercontent.com/Natrox/MiSTer_Utils_Natrox/main/scripts/migrate_sd.sh"
+            },
+            "path": "/media/fat/Scripts/migrate_sd.sh",
+            "executable": true
+          }
+        ],
+        "detection": {
+          "method": "file_exists",
+          "paths": [
+            "/media/fat/Scripts/migrate_sd.sh"
+          ],
+          "match": "all"
+        },
+        "update": {
+          "method": "none",
+          "enabled": false
+        },
+        "uninstall": {
+          "method": "tracked_files"
+        },
+        "requires": [
+          "install-center.v2",
+          "script.v1"
+        ]
+      }
+    },
+    {
+      "schema_version": 2,
+      "id": "cifs_mount",
+      "category": "scripts",
+      "type": "script",
+      "handler": "cifs_mount",
+      "name": "cifs_mount",
+      "author": "MiSTer community",
+      "date_added": "2026-06-23T00:00:00Z",
+      "description": "cifs_mount connects your MiSTer to a shared network folder, such as a NAS or PC share, so games and files can be accessed over your local network.",
+      "visibility": "public",
+      "sort_order": 40,
+      "project_url": "https://github.com/MiSTer-devel/Scripts_MiSTer",
+      "thumbnail": "assets/thumbnails/scripts/cifs_mount.png",
+      "resolved_thumbnail": "assets/thumbnails/scripts/cifs_mount.png",
+      "gallery": [],
+      "backend": {
+        "kind": "script",
+        "execution": "builtin",
+        "legacy_handler": "cifs_mount",
+        "modes": [
+          "online",
+          "sd_card"
+        ],
+        "actions": [
+          "install_update",
+          "check_updates",
+          "uninstall",
+          "migrate_cifs_configuration",
+          "configure_cifs",
+          "run_cifs_mount",
+          "run_cifs_umount",
+          "remove_cifs_config"
+        ],
+        "ini": [],
+        "compatibility": {
+          "adapter_id": "cifs_mount",
+          "source_refs": {
+            "install_online": "core.scripts_actions:install_cifs_mount",
+            "install_sd": "core.scripts_actions:install_cifs_mount_local",
+            "uninstall_online": "core.scripts_actions:uninstall_cifs_mount",
+            "uninstall_sd": "core.scripts_actions:uninstall_cifs_mount_local"
+          },
+          "notes": "Preserve dual scripts, config migration, version check, config editing, mount/unmount and remove-config semantics. Existing implementation is authoritative; generic fields describe the migration target and are not executed a second time.",
+          "execution_scope": "all_operations"
+        },
+        "files": [
+          {
+            "source": {
+              "kind": "url",
+              "url": "https://raw.githubusercontent.com/MiSTer-devel/Scripts_MiSTer/master/cifs_mount.sh"
+            },
+            "path": "/media/fat/Scripts/cifs_mount.sh",
+            "executable": true
+          },
+          {
+            "source": {
+              "kind": "url",
+              "url": "https://raw.githubusercontent.com/MiSTer-devel/Scripts_MiSTer/master/cifs_umount.sh"
+            },
+            "path": "/media/fat/Scripts/cifs_umount.sh",
+            "executable": true
+          }
+        ],
+        "detection": {
+          "method": "file_exists",
+          "paths": [
+            "/media/fat/Scripts/cifs_mount.sh",
+            "/media/fat/Scripts/cifs_umount.sh"
+          ],
+          "match": "all"
+        },
+        "update": {
+          "method": "builtin",
+          "enabled": true
+        },
+        "uninstall": {
+          "method": "tracked_files"
+        },
+        "requires": [
+          "install-center.v2",
+          "script.v1",
+          "builtin.cifs_mount"
+        ]
+      }
+    },
+    {
+      "schema_version": 2,
+      "id": "auto_time",
+      "category": "scripts",
+      "type": "script",
+      "handler": "auto_time",
+      "name": "auto_time",
+      "author": "Anime0t4ku",
+      "date_added": "2026-06-23T00:00:00Z",
+      "description": "auto_time automatically detects your timezone and applies the correct date and time to your MiSTer.",
+      "visibility": "public",
+      "sort_order": 50,
+      "project_url": "https://github.com/Anime0t4ku/0t4ku-mister-scripts",
+      "thumbnail": "assets/thumbnails/scripts/auto_time.png",
+      "resolved_thumbnail": "assets/thumbnails/scripts/auto_time.png",
+      "gallery": [],
+      "backend": {
+        "kind": "script",
+        "execution": "declarative",
+        "legacy_handler": "auto_time",
+        "modes": [
+          "online",
+          "sd_card"
+        ],
+        "actions": [
+          "install_update",
+          "check_updates",
+          "uninstall"
+        ],
+        "ini": [],
+        "compatibility": {
+          "adapter_id": "auto_time",
+          "source_refs": {
+            "install_online": "core.scripts_actions:install_auto_time",
+            "install_sd": "core.scripts_actions:install_auto_time_local",
+            "uninstall_online": "core.scripts_actions:uninstall_auto_time",
+            "uninstall_sd": "core.scripts_actions:uninstall_auto_time_local"
+          },
+          "notes": "Reuse current scoped operation and status semantics until equivalence is tested.",
+          "execution_scope": "fallback_until_parity_verified"
+        },
+        "files": [
+          {
+            "source": {
+              "kind": "url",
+              "url": "https://raw.githubusercontent.com/Anime0t4ku/0t4ku-mister-scripts/main/Scripts/auto_time.sh"
+            },
+            "path": "/media/fat/Scripts/auto_time.sh",
+            "executable": true
+          }
+        ],
+        "detection": {
+          "method": "file_exists",
+          "paths": [
+            "/media/fat/Scripts/auto_time.sh"
+          ],
+          "match": "all"
+        },
+        "update": {
+          "method": "script_version",
+          "enabled": true,
+          "source_url": "https://raw.githubusercontent.com/Anime0t4ku/0t4ku-mister-scripts/main/Scripts/auto_time.sh",
+          "version_path": "/media/fat/Scripts/auto_time.sh",
+          "missing_version": "update_available"
+        },
+        "uninstall": {
+          "method": "tracked_files"
+        },
+        "requires": [
+          "install-center.v2",
+          "script.v1"
+        ]
+      }
+    },
+    {
+      "schema_version": 2,
+      "id": "cd_game_organizer",
+      "category": "scripts",
+      "type": "script",
+      "handler": "cd_game_organizer",
+      "name": "cd_game_organizer",
+      "author": "Anime0t4ku",
+      "date_added": "2026-06-23T00:00:00Z",
+      "description": "cd_game_organizer organizes CD-based games into their own folders, helping keep virtual memory cards separated per game.",
+      "visibility": "public",
+      "sort_order": 60,
+      "project_url": "https://github.com/Anime0t4ku/0t4ku-mister-scripts",
+      "thumbnail": "assets/thumbnails/scripts/cd_game_organizer.png",
+      "resolved_thumbnail": "assets/thumbnails/scripts/cd_game_organizer.png",
+      "gallery": [],
+      "backend": {
+        "kind": "script",
+        "execution": "declarative",
+        "legacy_handler": "cd_game_organizer",
+        "modes": [
+          "online",
+          "sd_card"
+        ],
+        "actions": [
+          "install_update",
+          "check_updates",
+          "uninstall"
+        ],
+        "ini": [],
+        "compatibility": {
+          "adapter_id": "cd_game_organizer",
+          "source_refs": {
+            "install_online": "core.scripts_actions:install_cd_game_organizer",
+            "install_sd": "core.scripts_actions:install_cd_game_organizer_local",
+            "uninstall_online": "core.scripts_actions:uninstall_cd_game_organizer",
+            "uninstall_sd": "core.scripts_actions:uninstall_cd_game_organizer_local"
+          },
+          "notes": "Reuse current scoped operation and status semantics until equivalence is tested.",
+          "execution_scope": "fallback_until_parity_verified"
+        },
+        "files": [
+          {
+            "source": {
+              "kind": "url",
+              "url": "https://raw.githubusercontent.com/Anime0t4ku/0t4ku-mister-scripts/main/Scripts/cd_game_organizer.sh"
+            },
+            "path": "/media/fat/Scripts/cd_game_organizer.sh",
+            "executable": true
+          }
+        ],
+        "detection": {
+          "method": "file_exists",
+          "paths": [
+            "/media/fat/Scripts/cd_game_organizer.sh"
+          ],
+          "match": "all"
+        },
+        "update": {
+          "method": "script_version",
+          "enabled": true,
+          "source_url": "https://raw.githubusercontent.com/Anime0t4ku/0t4ku-mister-scripts/main/Scripts/cd_game_organizer.sh",
+          "version_path": "/media/fat/Scripts/cd_game_organizer.sh",
+          "missing_version": "update_available"
+        },
+        "uninstall": {
+          "method": "tracked_files"
+        },
+        "requires": [
+          "install-center.v2",
+          "script.v1"
+        ]
+      }
+    },
+    {
+      "schema_version": 2,
+      "id": "dav_browser",
+      "category": "scripts",
+      "type": "script",
+      "handler": "dav_browser",
+      "name": "dav_browser",
+      "author": "Anime0t4ku",
+      "date_added": "2026-06-23T00:00:00Z",
+      "description": "DAV Browser lets your MiSTer browse a WebDAV server, such as a NAS or remote file server, download ROMs or files, and optionally launch them after downloading.",
+      "visibility": "public",
+      "sort_order": 70,
+      "project_url": "https://github.com/Anime0t4ku/0t4ku-mister-scripts",
+      "thumbnail": "assets/thumbnails/scripts/dav_browser.png",
+      "resolved_thumbnail": "assets/thumbnails/scripts/dav_browser.png",
+      "gallery": [],
+      "backend": {
+        "kind": "script",
+        "execution": "builtin",
+        "legacy_handler": "dav_browser",
+        "modes": [
+          "online",
+          "sd_card"
+        ],
+        "actions": [
+          "install_update",
+          "check_updates",
+          "uninstall",
+          "configure_dav_browser",
+          "remove_dav_browser_config"
+        ],
+        "ini": [],
+        "compatibility": {
+          "adapter_id": "dav_browser",
+          "source_refs": {
+            "install_online": "core.scripts_actions:install_dav_browser",
+            "install_sd": "core.scripts_actions:install_dav_browser_local",
+            "uninstall_online": "core.scripts_actions:uninstall_dav_browser",
+            "uninstall_sd": "core.scripts_actions:uninstall_dav_browser_local"
+          },
+          "notes": "Preserve rclone/bootstrap, connection config and configuration removal. Existing implementation is authoritative; generic fields describe the migration target and are not executed a second time.",
+          "execution_scope": "all_operations"
+        },
+        "files": [
+          {
+            "source": {
+              "kind": "url",
+              "url": "https://raw.githubusercontent.com/Anime0t4ku/0t4ku-mister-scripts/main/Scripts/dav_browser.sh"
+            },
+            "path": "/media/fat/Scripts/dav_browser.sh",
+            "executable": true
+          }
+        ],
+        "detection": {
+          "method": "file_exists",
+          "paths": [
+            "/media/fat/Scripts/dav_browser.sh"
+          ],
+          "match": "all"
+        },
+        "update": {
+          "method": "script_version",
+          "enabled": true,
+          "source_url": "https://raw.githubusercontent.com/Anime0t4ku/0t4ku-mister-scripts/main/Scripts/dav_browser.sh",
+          "version_path": "/media/fat/Scripts/dav_browser.sh",
+          "missing_version": "update_available"
+        },
+        "uninstall": {
+          "method": "tracked_files"
+        },
+        "requires": [
+          "install-center.v2",
+          "script.v1",
+          "builtin.dav_browser"
+        ]
+      }
+    },
+    {
+      "schema_version": 2,
+      "id": "ftp_save_sync",
+      "category": "scripts",
+      "type": "script",
+      "handler": "ftp_save_sync",
+      "name": "ftp_save_sync",
+      "author": "Anime0t4ku",
+      "date_added": "2026-06-23T00:00:00Z",
+      "description": "ftp_save_sync automatically syncs your MiSTer saves to a remote FTP or SFTP server. It can also sync savestates and keep saves shared between multiple MiSTers.",
+      "visibility": "public",
+      "sort_order": 80,
+      "project_url": "https://github.com/Anime0t4ku/0t4ku-mister-scripts",
+      "thumbnail": "assets/thumbnails/scripts/ftp_save_sync.png",
+      "resolved_thumbnail": "assets/thumbnails/scripts/ftp_save_sync.png",
+      "gallery": [],
+      "backend": {
+        "kind": "script",
+        "execution": "builtin",
+        "legacy_handler": "ftp_save_sync",
+        "modes": [
+          "online",
+          "sd_card"
+        ],
+        "actions": [
+          "install_update",
+          "check_updates",
+          "uninstall",
+          "configure_ftp_save_sync",
+          "enable_ftp_save_sync_service",
+          "disable_ftp_save_sync_service",
+          "remove_ftp_save_sync_config"
+        ],
+        "ini": [],
+        "compatibility": {
+          "adapter_id": "ftp_save_sync",
+          "source_refs": {
+            "install_online": "core.scripts_actions:install_ftp_save_sync",
+            "install_sd": "core.scripts_actions:install_ftp_save_sync_local",
+            "uninstall_online": "core.scripts_actions:uninstall_ftp_save_sync",
+            "uninstall_sd": "core.scripts_actions:uninstall_ftp_save_sync_local"
+          },
+          "notes": "Preserve rclone/bootstrap, daemon service, configuration and boot toggles. Existing implementation is authoritative; generic fields describe the migration target and are not executed a second time.",
+          "execution_scope": "all_operations"
+        },
+        "files": [
+          {
+            "source": {
+              "kind": "url",
+              "url": "https://raw.githubusercontent.com/Anime0t4ku/0t4ku-mister-scripts/refs/heads/main/Scripts/ftp_save_sync.sh"
+            },
+            "path": "/media/fat/Scripts/ftp_save_sync.sh",
+            "executable": true
+          }
+        ],
+        "detection": {
+          "method": "file_exists",
+          "paths": [
+            "/media/fat/Scripts/ftp_save_sync.sh"
+          ],
+          "match": "all"
+        },
+        "update": {
+          "method": "script_version",
+          "enabled": true,
+          "source_url": "https://raw.githubusercontent.com/Anime0t4ku/0t4ku-mister-scripts/main/Scripts/ftp_save_sync.sh",
+          "version_path": "/media/fat/Scripts/ftp_save_sync.sh",
+          "missing_version": "update_available"
+        },
+        "uninstall": {
+          "method": "tracked_files"
+        },
+        "requires": [
+          "install-center.v2",
+          "script.v1",
+          "builtin.ftp_save_sync"
+        ]
+      }
+    },
+    {
+      "schema_version": 2,
+      "id": "static_wallpaper",
+      "category": "scripts",
+      "type": "script",
+      "handler": "static_wallpaper",
+      "name": "static_wallpaper",
+      "author": "Anime0t4ku",
+      "date_added": "2026-06-23T00:00:00Z",
+      "description": "static_wallpaper lets your MiSTer use a fixed menu wallpaper instead of the default changing wallpaper behavior.",
+      "visibility": "public",
+      "sort_order": 90,
+      "project_url": "https://github.com/Anime0t4ku/0t4ku-mister-scripts",
+      "thumbnail": "assets/thumbnails/scripts/static_wallpaper.png",
+      "resolved_thumbnail": "assets/thumbnails/scripts/static_wallpaper.png",
+      "gallery": [],
+      "backend": {
+        "kind": "script",
+        "execution": "builtin",
+        "legacy_handler": "static_wallpaper",
+        "modes": [
+          "online",
+          "sd_card"
+        ],
+        "actions": [
+          "install_update",
+          "check_updates",
+          "uninstall"
+        ],
+        "ini": [],
+        "compatibility": {
+          "adapter_id": "static_wallpaper",
+          "source_refs": {
+            "install_online": "core.scripts_actions:install_static_wallpaper",
+            "install_sd": "core.scripts_actions:install_static_wallpaper_local",
+            "uninstall_online": "core.scripts_actions:uninstall_static_wallpaper",
+            "uninstall_sd": "core.scripts_actions:uninstall_static_wallpaper_local"
+          },
+          "notes": "Preserve config directory creation, wallpaper target cleanup and existing version check. Existing implementation is authoritative; generic fields describe the migration target and are not executed a second time.",
+          "execution_scope": "all_operations"
+        },
+        "files": [
+          {
+            "source": {
+              "kind": "url",
+              "url": "https://raw.githubusercontent.com/Anime0t4ku/0t4ku-mister-scripts/main/Scripts/static_wallpaper.sh"
+            },
+            "path": "/media/fat/Scripts/static_wallpaper.sh",
+            "executable": true
+          }
+        ],
+        "detection": {
+          "method": "file_exists",
+          "paths": [
+            "/media/fat/Scripts/static_wallpaper.sh"
+          ],
+          "match": "all"
+        },
+        "update": {
+          "method": "script_version",
+          "enabled": true,
+          "source_url": "https://raw.githubusercontent.com/Anime0t4ku/0t4ku-mister-scripts/main/Scripts/static_wallpaper.sh",
+          "version_path": "/media/fat/Scripts/static_wallpaper.sh",
+          "missing_version": "update_available"
+        },
+        "uninstall": {
+          "method": "tracked_files"
+        },
+        "requires": [
+          "install-center.v2",
+          "script.v1",
+          "builtin.static_wallpaper"
+        ]
+      }
+    },
+    {
+      "schema_version": 2,
+      "id": "syncthing",
+      "category": "scripts",
+      "type": "script",
+      "handler": "syncthing",
+      "name": "syncthing",
+      "author": "Anime0t4ku",
+      "date_added": "2026-06-23T00:00:00Z",
+      "description": "Syncthing is a peer-to-peer file synchronization tool. On MiSTer, it can be used to sync folders such as saves or other files with your PC, NAS, or other devices.",
+      "visibility": "public",
+      "sort_order": 100,
+      "project_url": "https://github.com/Anime0t4ku/0t4ku-mister-scripts",
+      "thumbnail": "assets/thumbnails/scripts/syncthing.png",
+      "resolved_thumbnail": "assets/thumbnails/scripts/syncthing.png",
+      "gallery": [],
+      "backend": {
+        "kind": "script",
+        "execution": "builtin",
+        "legacy_handler": "syncthing",
+        "modes": [
+          "online",
+          "sd_card"
+        ],
+        "actions": [
+          "install_update",
+          "check_updates",
+          "uninstall",
+          "toggle_syncthing_start_on_boot",
+          "open_syncthing_web_config"
+        ],
+        "ini": [],
+        "compatibility": {
+          "adapter_id": "syncthing",
+          "source_refs": {
+            "install_online": "core.scripts_actions:install_syncthing",
+            "install_sd": "core.scripts_actions:install_syncthing_local",
+            "uninstall_online": "core.scripts_actions:uninstall_syncthing",
+            "uninstall_sd": "core.scripts_actions:uninstall_syncthing_local"
+          },
+          "notes": "Preserve pinned ARM binary, service helpers, boot toggle and web config. Existing implementation is authoritative; generic fields describe the migration target and are not executed a second time.",
+          "execution_scope": "all_operations"
+        },
+        "files": [
+          {
+            "source": {
+              "kind": "url",
+              "url": "https://raw.githubusercontent.com/Anime0t4ku/0t4ku-mister-scripts/main/Scripts/syncthing.sh"
+            },
+            "path": "/media/fat/Scripts/syncthing.sh",
+            "executable": true
+          }
+        ],
+        "detection": {
+          "method": "file_exists",
+          "paths": [
+            "/media/fat/Scripts/syncthing.sh"
+          ],
+          "match": "all"
+        },
+        "update": {
+          "method": "script_version",
+          "enabled": true,
+          "source_url": "https://raw.githubusercontent.com/Anime0t4ku/0t4ku-mister-scripts/main/Scripts/syncthing.sh",
+          "version_path": "/media/fat/Scripts/syncthing.sh",
+          "missing_version": "update_available"
+        },
+        "uninstall": {
+          "method": "tracked_files"
+        },
+        "requires": [
+          "install-center.v2",
+          "script.v1",
+          "builtin.syncthing"
+        ]
+      }
+    },
+    {
+      "schema_version": 2,
+      "id": "ra_viewer",
+      "category": "scripts",
+      "type": "script",
+      "handler": "ra_viewer",
+      "name": "ra_viewer",
+      "author": "Anime0t4ku",
+      "date_added": "2026-06-23T00:00:00Z",
+      "description": "RA Viewer shows your RetroAchievements progress directly on the MiSTer, including achievement information for your configured RetroAchievements account.",
+      "visibility": "public",
+      "sort_order": 110,
+      "project_url": "https://github.com/Anime0t4ku/0t4ku-mister-scripts",
+      "thumbnail": "assets/thumbnails/scripts/ra_viewer.png",
+      "resolved_thumbnail": "assets/thumbnails/scripts/ra_viewer.png",
+      "gallery": [],
+      "backend": {
+        "kind": "script",
+        "execution": "builtin",
+        "legacy_handler": "ra_viewer",
+        "modes": [
+          "online",
+          "sd_card"
+        ],
+        "actions": [
+          "install_update",
+          "check_updates",
+          "uninstall",
+          "edit_ra_viewer_config"
+        ],
+        "ini": [],
+        "compatibility": {
+          "adapter_id": "ra_viewer",
+          "source_refs": {
+            "install_online": "core.scripts_actions:install_ra_viewer",
+            "install_sd": "core.scripts_actions:install_ra_viewer_local",
+            "uninstall_online": "core.scripts_actions:uninstall_ra_viewer",
+            "uninstall_sd": "core.scripts_actions:uninstall_ra_viewer_local"
+          },
+          "notes": "Preserve extracted Python helper, dependencies, default config, edit dialog and uninstall. Existing implementation is authoritative; generic fields describe the migration target and are not executed a second time.",
+          "execution_scope": "all_operations"
+        },
+        "files": [
+          {
+            "source": {
+              "kind": "url",
+              "url": "https://raw.githubusercontent.com/Anime0t4ku/0t4ku-mister-scripts/main/Scripts/ra_viewer.sh"
+            },
+            "path": "/media/fat/Scripts/ra_viewer.sh",
+            "executable": true
+          }
+        ],
+        "detection": {
+          "method": "file_exists",
+          "paths": [
+            "/media/fat/Scripts/ra_viewer.sh"
+          ],
+          "match": "all"
+        },
+        "update": {
+          "method": "script_version",
+          "enabled": true,
+          "source_url": "https://raw.githubusercontent.com/Anime0t4ku/0t4ku-mister-scripts/main/Scripts/ra_viewer.sh",
+          "version_path": "/media/fat/Scripts/ra_viewer.sh",
+          "missing_version": "update_available"
+        },
+        "uninstall": {
+          "method": "tracked_files"
+        },
+        "requires": [
+          "install-center.v2",
+          "script.v1",
+          "builtin.ra_viewer"
+        ]
+      }
+    },
+    {
+      "schema_version": 2,
+      "id": "misterfin",
+      "category": "scripts",
+      "type": "script",
+      "handler": "misterfin",
+      "name": "MiSTerFin",
+      "author": "puddingstudio",
+      "date_added": "2026-07-30T00:00:00Z",
+      "description": "MiSTerFin is a Jellyfin media client for MiSTer. It runs as ARM software from the Scripts menu on the standard menu core, draws through the regular MiSTer framebuffer, and plays media transcoded by Jellyfin through its bundled mplayer-arm.",
+      "visibility": "public",
+      "sort_order": 120,
+      "project_url": "https://github.com/puddingstudio/MiSTerFin",
+      "thumbnail": "assets/thumbnails/scripts/misterfin.png",
+      "resolved_thumbnail": "assets/thumbnails/scripts/misterfin.png",
+      "gallery": [],
+      "backend": {
+        "kind": "downloader",
+        "execution": "declarative",
+        "legacy_handler": "misterfin",
+        "modes": [
+          "online",
+          "sd_card"
+        ],
+        "actions": [
+          "install_update",
+          "check_updates",
+          "uninstall"
+        ],
+        "ini": [],
+        "compatibility": {
+          "adapter_id": "misterfin",
+          "source_refs": {
+            "install_online": "core.scripts_misterfin:install_or_update_misterfin",
+            "install_sd": "core.scripts_misterfin:install_or_update_misterfin_local",
+            "uninstall_online": "core.scripts_misterfin:uninstall_misterfin",
+            "uninstall_sd": "core.scripts_misterfin:uninstall_misterfin_local"
+          },
+          "notes": "Existing registration uses db.json.zip; old presence scan uses db.json. Preserve separate URLs until tested.",
+          "execution_scope": "fallback_until_parity_verified"
+        },
+        "database": {
+          "id": "MultiDatabases/misterfin",
+          "url": "https://raw.githubusercontent.com/theypsilon/MultiDatabases_MiSTer/db/misterfin/db.json.zip",
+          "presence_url": "https://raw.githubusercontent.com/theypsilon/MultiDatabases_MiSTer/db/misterfin/db.json",
+          "registration": "existing_or_main",
+          "filter": null,
+          "scope": "named_only",
+          "batch": true
+        },
+        "detection": {
+          "method": "database_markers",
+          "marker_selection": "legacy_top3_any",
+          "require_registration": true,
+          "manual_install": "migrate_update",
+          "unknown_markers": "builtin_fallback"
+        },
+        "update": {
+          "method": "named_database",
+          "enabled": true
+        },
+        "uninstall": {
+          "method": "named_database",
+          "legacy_filter": "!all",
+          "missing_drive_retry": true
+        },
+        "requires": [
+          "install-center.v2",
+          "downloader.v1"
+        ]
+      }
+    },
+    {
+      "schema_version": 2,
+      "id": "mister_monitor",
+      "category": "scripts",
+      "type": "script",
+      "handler": "mister_monitor",
+      "name": "MiSTer Monitor",
+      "author": "chipster6502",
+      "date_added": "2026-08-22T00:00:00Z",
+      "description": "Displays real-time game artwork, game information, system statistics, storage status, and network details from MiSTer on supported ESP32-based screens. The display firmware is installed separately for the supported hardware.",
+      "visibility": "public",
+      "sort_order": 125,
+      "project_url": "https://github.com/chipster6502/MiSTer_monitor",
+      "thumbnail": "assets/thumbnails/scripts/mister_monitor.png",
+      "resolved_thumbnail": "assets/thumbnails/scripts/mister_monitor.png",
+      "gallery": [],
+      "backend": {
+        "kind": "downloader",
+        "execution": "declarative",
+        "legacy_handler": "mister_monitor",
+        "modes": [
+          "online",
+          "sd_card"
+        ],
+        "actions": [
+          "install_update",
+          "uninstall"
+        ],
+        "ini": [],
+        "compatibility": {
+          "adapter_id": "mister_monitor",
+          "source_refs": {
+            "install_online": "core.scripts_mister_monitor:install_or_update_mister_monitor",
+            "install_sd": "core.scripts_mister_monitor:install_or_update_mister_monitor_local",
+            "uninstall_online": "core.scripts_mister_monitor:uninstall_mister_monitor",
+            "uninstall_sd": "core.scripts_mister_monitor:uninstall_mister_monitor_local"
+          },
+          "notes": "Reuse current scoped operation and status semantics until equivalence is tested.",
+          "execution_scope": "fallback_until_parity_verified"
+        },
+        "database": {
+          "id": "chipster6502/MiSTer_monitor_DB",
+          "url": "https://raw.githubusercontent.com/chipster6502/MiSTer_monitor_DB/db/db.json.zip",
+          "presence_url": "https://raw.githubusercontent.com/chipster6502/MiSTer_monitor_DB/db/db.json.zip",
+          "registration": "existing_or_main",
+          "filter": null,
+          "scope": "named_only",
+          "batch": false
+        },
+        "detection": {
+          "method": "database_markers",
+          "marker_selection": "legacy_top3_any",
+          "require_registration": true,
+          "manual_install": "migrate_update",
+          "unknown_markers": "builtin_fallback"
+        },
+        "update": {
+          "method": "named_database",
+          "enabled": true
+        },
+        "uninstall": {
+          "method": "named_database",
+          "legacy_filter": "!all",
+          "missing_drive_retry": true
+        },
+        "requires": [
+          "install-center.v2",
+          "downloader.v1"
+        ]
+      }
+    },
+    {
+      "schema_version": 2,
+      "id": "user_profiles",
+      "category": "scripts",
+      "type": "script",
+      "handler": "user_profiles",
+      "name": "User Profiles",
+      "author": "BertSVG",
+      "date_added": "2026-07-30T00:00:00Z",
+      "description": "Adds user profiles to the MiSTer FPGA Project.",
+      "visibility": "public",
+      "sort_order": 130,
+      "project_url": "https://github.com/BertSVG/MiSTer_FPGA_User_Profiles",
+      "thumbnail": "assets/thumbnails/scripts/user_profiles.png",
+      "resolved_thumbnail": "assets/thumbnails/scripts/user_profiles.png",
+      "gallery": [],
+      "backend": {
+        "kind": "downloader",
+        "execution": "declarative",
+        "legacy_handler": "user_profiles",
+        "modes": [
+          "online",
+          "sd_card"
+        ],
+        "actions": [
+          "install_update",
+          "check_updates",
+          "uninstall"
+        ],
+        "ini": [],
+        "compatibility": {
+          "adapter_id": "user_profiles",
+          "source_refs": {
+            "install_online": "core.scripts_user_profiles:install_or_update_user_profiles",
+            "install_sd": "core.scripts_user_profiles:install_or_update_user_profiles_local",
+            "uninstall_online": "core.scripts_user_profiles:uninstall_user_profiles",
+            "uninstall_sd": "core.scripts_user_profiles:uninstall_user_profiles_local"
+          },
+          "notes": "Reuse current scoped operation and status semantics until equivalence is tested.",
+          "execution_scope": "fallback_until_parity_verified"
+        },
+        "database": {
+          "id": "BertSVG/MiSTer_FPGA_User_Profiles",
+          "url": "https://raw.githubusercontent.com/BertSVG/MiSTer_FPGA_User_Profiles/db/db.json.zip",
+          "presence_url": "https://raw.githubusercontent.com/BertSVG/MiSTer_FPGA_User_Profiles/db/db.json.zip",
+          "registration": "existing_or_main",
+          "filter": null,
+          "scope": "named_only",
+          "batch": true
+        },
+        "detection": {
+          "method": "database_markers",
+          "marker_selection": "legacy_top3_any",
+          "require_registration": true,
+          "manual_install": "migrate_update",
+          "unknown_markers": "builtin_fallback"
+        },
+        "update": {
+          "method": "named_database",
+          "enabled": true
+        },
+        "uninstall": {
+          "method": "named_database",
+          "legacy_filter": "!all",
+          "missing_drive_retry": true
+        },
+        "requires": [
+          "install-center.v2",
+          "downloader.v1"
+        ]
+      }
+    },
+    {
+      "schema_version": 2,
+      "id": "collection_launcher",
+      "category": "scripts",
+      "type": "script",
+      "handler": "collection_launcher",
+      "name": "Collection Launcher",
+      "author": "Anime0t4ku",
+      "date_added": "2026-08-04T00:00:00Z",
+      "description": "Launch a GUI for user defined Game Collections.",
+      "visibility": "public",
+      "sort_order": 140,
+      "project_url": "https://github.com/Anime0t4ku/MiSTer-CollectionLauncher",
+      "thumbnail": "assets/thumbnails/scripts/collection_launcher.png",
+      "resolved_thumbnail": "assets/thumbnails/scripts/collection_launcher.png",
+      "gallery": [],
+      "backend": {
+        "kind": "downloader",
+        "execution": "declarative",
+        "legacy_handler": "collection_launcher",
+        "modes": [
+          "online",
+          "sd_card"
+        ],
+        "actions": [
+          "install_update",
+          "check_updates",
+          "uninstall",
+          "open_collection_launcher_manager"
+        ],
+        "ini": [],
+        "compatibility": {
+          "adapter_id": "collection_launcher",
+          "source_refs": {
+            "install_online": "core.scripts_collection_launcher:install_or_update_collection_launcher",
+            "install_sd": "core.scripts_collection_launcher:install_or_update_collection_launcher_local",
+            "uninstall_online": "core.scripts_collection_launcher:uninstall_collection_launcher",
+            "uninstall_sd": "core.scripts_collection_launcher:uninstall_collection_launcher_local"
+          },
+          "notes": "Reuse current scoped operation and status semantics until equivalence is tested.",
+          "execution_scope": "fallback_until_parity_verified"
+        },
+        "database": {
+          "id": "MultiDatabases/collection-launcher",
+          "url": "https://raw.githubusercontent.com/theypsilon/MultiDatabases_MiSTer/db/collection-launcher/db.json",
+          "presence_url": "https://raw.githubusercontent.com/theypsilon/MultiDatabases_MiSTer/db/collection-launcher/db.json",
+          "registration": "existing_or_main",
+          "filter": null,
+          "scope": "named_only",
+          "batch": true
+        },
+        "detection": {
+          "method": "database_markers",
+          "marker_selection": "legacy_top3_any",
+          "require_registration": true,
+          "manual_install": "migrate_update",
+          "unknown_markers": "builtin_fallback"
+        },
+        "update": {
+          "method": "named_database",
+          "enabled": true
+        },
+        "uninstall": {
+          "method": "named_database",
+          "legacy_filter": "!all",
+          "missing_drive_retry": true
+        },
+        "requires": [
+          "install-center.v2",
+          "downloader.v1"
+        ]
+      }
+    },
+    {
+      "schema_version": 2,
+      "id": "mister_hifi",
+      "category": "scripts",
+      "type": "script",
+      "handler": "mister_hifi",
+      "name": "MiSTer Hi-Fi",
+      "author": "Anime0t4ku",
+      "date_added": "2026-08-04T00:00:00Z",
+      "description": "A Music Player with lossless audio formats support for MiSTer FPGA.",
+      "visibility": "public",
+      "sort_order": 150,
+      "project_url": "https://github.com/Anime0t4ku/MiSTer_Hi-Fi",
+      "thumbnail": "assets/thumbnails/scripts/mister_hifi.png",
+      "resolved_thumbnail": "assets/thumbnails/scripts/mister_hifi.png",
+      "gallery": [],
+      "backend": {
+        "kind": "downloader",
+        "execution": "declarative",
+        "legacy_handler": "mister_hifi",
+        "modes": [
+          "online",
+          "sd_card"
+        ],
+        "actions": [
+          "install_update",
+          "check_updates",
+          "uninstall",
+          "open_mister_hifi_smb_manager",
+          "open_mister_hifi_radio_manager"
+        ],
+        "ini": [],
+        "compatibility": {
+          "adapter_id": "mister_hifi",
+          "source_refs": {
+            "install_online": "core.scripts_mister_hifi:install_or_update_mister_hifi",
+            "install_sd": "core.scripts_mister_hifi:install_or_update_mister_hifi_local",
+            "uninstall_online": "core.scripts_mister_hifi:uninstall_mister_hifi",
+            "uninstall_sd": "core.scripts_mister_hifi:uninstall_mister_hifi_local"
+          },
+          "notes": "Reuse current scoped operation and status semantics until equivalence is tested.",
+          "execution_scope": "fallback_until_parity_verified"
+        },
+        "database": {
+          "id": "MultiDatabases/mister-hifi",
+          "url": "https://raw.githubusercontent.com/theypsilon/MultiDatabases_MiSTer/db/mister-hifi/db.json",
+          "presence_url": "https://raw.githubusercontent.com/theypsilon/MultiDatabases_MiSTer/db/mister-hifi/db.json",
+          "registration": "existing_or_main",
+          "filter": null,
+          "scope": "named_only",
+          "batch": true
+        },
+        "detection": {
+          "method": "database_markers",
+          "marker_selection": "legacy_top3_any",
+          "require_registration": true,
+          "manual_install": "migrate_update",
+          "unknown_markers": "builtin_fallback"
+        },
+        "update": {
+          "method": "named_database",
+          "enabled": true
+        },
+        "uninstall": {
+          "method": "named_database",
+          "legacy_filter": "!all",
+          "missing_drive_retry": true
+        },
+        "requires": [
+          "install-center.v2",
+          "downloader.v1"
+        ]
+      }
+    },
+    {
+      "schema_version": 2,
+      "id": "disc_tools",
+      "category": "scripts",
+      "type": "script",
+      "handler": "disc_tools",
+      "name": "Disc Tools",
+      "author": "Anime0t4ku",
+      "date_added": "2026-08-16T00:00:00Z",
+      "description": "Rip and burn physical discs directly on MiSTer FPGA.",
+      "visibility": "public",
+      "sort_order": 160,
+      "project_url": "https://github.com/Anime0t4ku/MiSTer-Disc-Tools",
+      "thumbnail": "assets/thumbnails/scripts/disc_tools.png",
+      "resolved_thumbnail": "assets/thumbnails/scripts/disc_tools.png",
+      "gallery": [],
+      "backend": {
+        "kind": "downloader",
+        "execution": "declarative",
+        "legacy_handler": "disc_tools",
+        "modes": [
+          "online",
+          "sd_card"
+        ],
+        "actions": [
+          "install_update",
+          "check_updates",
+          "uninstall"
+        ],
+        "ini": [],
+        "compatibility": {
+          "adapter_id": "disc_tools",
+          "source_refs": {
+            "install_online": "core.scripts_disc_tools:install_or_update_disc_tools",
+            "install_sd": "core.scripts_disc_tools:install_or_update_disc_tools_local",
+            "uninstall_online": "core.scripts_disc_tools:uninstall_disc_tools",
+            "uninstall_sd": "core.scripts_disc_tools:uninstall_disc_tools_local"
+          },
+          "notes": "Reuse current scoped operation and status semantics until equivalence is tested.",
+          "execution_scope": "fallback_until_parity_verified"
+        },
+        "database": {
+          "id": "MultiDatabases/disc-tools",
+          "url": "https://raw.githubusercontent.com/theypsilon/MultiDatabases_MiSTer/db/disc-tools/db.json",
+          "presence_url": "https://raw.githubusercontent.com/theypsilon/MultiDatabases_MiSTer/db/disc-tools/db.json",
+          "registration": "existing_or_main",
+          "filter": null,
+          "scope": "named_only",
+          "batch": true
+        },
+        "detection": {
+          "method": "database_markers",
+          "marker_selection": "legacy_top3_any",
+          "require_registration": true,
+          "manual_install": "migrate_update",
+          "unknown_markers": "builtin_fallback"
+        },
+        "update": {
+          "method": "named_database",
+          "enabled": true
+        },
+        "uninstall": {
+          "method": "named_database",
+          "legacy_filter": "!all",
+          "missing_drive_retry": true
+        },
+        "requires": [
+          "install-center.v2",
+          "downloader.v1"
+        ]
+      }
+    },
+    {
+      "schema_version": 2,
+      "id": "ranny_snice_wallpapers",
+      "category": "wallpaper_packs",
+      "type": "wallpaper_pack",
+      "handler": "wallpaper_pack",
+      "name": "Ranny Snice Wallpapers",
+      "author": "Ranny Snice",
+      "date_added": "2026-06-23T00:00:00Z",
+      "description": "A collection of MiSTer menu wallpapers by Ranny Snice, available in both 16:9 and 4:3 versions. Use the matching pack for your display setup, or install both if you switch between aspect ratios.",
+      "visibility": "public",
+      "sort_order": 10,
+      "project_url": "https://github.com/Ranny-Snice/Ranny-Snice-Wallpapers",
+      "thumbnail": "assets/thumbnails/wallpaper_packs/ranny_snice_wallpapers.png",
+      "resolved_thumbnail": "assets/thumbnails/wallpaper_packs/ranny_snice_wallpapers.png",
+      "gallery": [],
+      "backend": {
+        "kind": "wallpaper_pack",
+        "execution": "declarative",
+        "legacy_handler": "wallpaper_pack",
+        "modes": [
+          "online",
+          "sd_card"
+        ],
+        "actions": [
+          "uninstall",
+          "open_wallpaper_folder",
+          "install_wallpaper_169",
+          "install_wallpaper_43"
+        ],
+        "ini": [],
+        "compatibility": {
+          "adapter_id": "wallpaper_pack",
+          "source_refs": {
+            "status": "core.install_center:check_wallpaper_status",
+            "install": "core.install_center:install_wallpaper_pack",
+            "uninstall": "core.install_center:uninstall_wallpaper_pack"
+          },
+          "notes": "Reuse current scoped operation and status semantics until equivalence is tested.",
+          "execution_scope": "fallback_until_parity_verified"
+        },
+        "wallpaper": {
+          "database_url": "https://raw.githubusercontent.com/Ranny-Snice/Ranny-Snice-Wallpapers/db/db.json.zip",
+          "raw_base": "https://raw.githubusercontent.com/Ranny-Snice/Ranny-Snice-Wallpapers/main/",
+          "target": "/media/fat/wallpapers",
+          "variants": [
+            "169",
+            "43"
+          ],
+          "variant_43_tokens": [
+            "4x3",
+            "4:3",
+            "4-3"
+          ]
+        },
+        "detection": {
+          "method": "wallpaper_inventory"
+        },
+        "update": {
+          "method": "wallpaper_missing",
+          "enabled": true
+        },
+        "uninstall": {
+          "method": "wallpaper_inventory"
+        },
+        "requires": [
+          "install-center.v2",
+          "wallpaper_pack.v1"
+        ]
+      }
+    },
+    {
+      "schema_version": 2,
+      "id": "pcn_challenge_wallpapers",
+      "category": "wallpaper_packs",
+      "type": "wallpaper_pack",
+      "handler": "wallpaper_pack",
+      "name": "PCN Challenge Wallpapers",
+      "author": "Anime0t4ku",
+      "date_added": "2026-06-23T00:00:00Z",
+      "description": "Wallpapers created during PCN livestreams based on audience requests. These are made under time limits and sometimes with extra challenge conditions, giving each wallpaper its own unique style and context.",
+      "visibility": "public",
+      "sort_order": 20,
+      "project_url": "https://github.com/Anime0t4ku/MiSTerWallpapers",
+      "thumbnail": "assets/thumbnails/wallpaper_packs/pcn_challenge_wallpapers.png",
+      "resolved_thumbnail": "assets/thumbnails/wallpaper_packs/pcn_challenge_wallpapers.png",
+      "gallery": [],
+      "backend": {
+        "kind": "wallpaper_pack",
+        "execution": "declarative",
+        "legacy_handler": "wallpaper_pack",
+        "modes": [
+          "online",
+          "sd_card"
+        ],
+        "actions": [
+          "install_update",
+          "uninstall",
+          "open_wallpaper_folder"
+        ],
+        "ini": [],
+        "compatibility": {
+          "adapter_id": "wallpaper_pack",
+          "source_refs": {
+            "status": "core.install_center:check_wallpaper_status",
+            "install": "core.install_center:install_wallpaper_pack",
+            "uninstall": "core.install_center:uninstall_wallpaper_pack"
+          },
+          "notes": "Reuse current scoped operation and status semantics until equivalence is tested.",
+          "execution_scope": "fallback_until_parity_verified"
+        },
+        "wallpaper": {
+          "database_url": "https://raw.githubusercontent.com/Anime0t4ku/MiSTerWallpapers/db/db/pcnchallenge.json.zip",
+          "raw_base": "https://raw.githubusercontent.com/Anime0t4ku/MiSTerWallpapers/main/",
+          "target": "/media/fat/wallpapers",
+          "variants": [],
+          "variant_43_tokens": []
+        },
+        "detection": {
+          "method": "wallpaper_inventory"
+        },
+        "update": {
+          "method": "wallpaper_missing",
+          "enabled": true
+        },
+        "uninstall": {
+          "method": "wallpaper_inventory"
+        },
+        "requires": [
+          "install-center.v2",
+          "wallpaper_pack.v1"
+        ]
+      }
+    },
+    {
+      "schema_version": 2,
+      "id": "pcn_premium_wallpapers",
+      "category": "wallpaper_packs",
+      "type": "wallpaper_pack",
+      "handler": "wallpaper_pack",
+      "name": "PCN Premium Member Wallpapers",
+      "author": "Anime0t4ku",
+      "date_added": "2026-06-23T00:00:00Z",
+      "description": "A wallpaper pack created for PCN Premium members on YouTube and Patreon. These wallpapers are made as exclusive extras for PCN supporters.",
+      "visibility": "public",
+      "sort_order": 30,
+      "project_url": "https://github.com/Anime0t4ku/MiSTerWallpapers",
+      "thumbnail": "assets/thumbnails/wallpaper_packs/pcn_premium_wallpapers.png",
+      "resolved_thumbnail": "assets/thumbnails/wallpaper_packs/pcn_premium_wallpapers.png",
+      "gallery": [],
+      "backend": {
+        "kind": "wallpaper_pack",
+        "execution": "declarative",
+        "legacy_handler": "wallpaper_pack",
+        "modes": [
+          "online",
+          "sd_card"
+        ],
+        "actions": [
+          "install_update",
+          "uninstall",
+          "open_wallpaper_folder"
+        ],
+        "ini": [],
+        "compatibility": {
+          "adapter_id": "wallpaper_pack",
+          "source_refs": {
+            "status": "core.install_center:check_wallpaper_status",
+            "install": "core.install_center:install_wallpaper_pack",
+            "uninstall": "core.install_center:uninstall_wallpaper_pack"
+          },
+          "notes": "Reuse current scoped operation and status semantics until equivalence is tested.",
+          "execution_scope": "fallback_until_parity_verified"
+        },
+        "wallpaper": {
+          "database_url": "https://raw.githubusercontent.com/Anime0t4ku/MiSTerWallpapers/db/db/pcnpremium.json.zip",
+          "raw_base": "https://raw.githubusercontent.com/Anime0t4ku/MiSTerWallpapers/main/",
+          "target": "/media/fat/wallpapers",
+          "variants": [],
+          "variant_43_tokens": []
+        },
+        "detection": {
+          "method": "wallpaper_inventory"
+        },
+        "update": {
+          "method": "wallpaper_missing",
+          "enabled": true
+        },
+        "uninstall": {
+          "method": "wallpaper_inventory"
+        },
+        "requires": [
+          "install-center.v2",
+          "wallpaper_pack.v1"
+        ]
+      }
+    },
+    {
+      "schema_version": 2,
+      "id": "anime0t4ku_wallpapers",
+      "category": "wallpaper_packs",
+      "type": "wallpaper_pack",
+      "handler": "wallpaper_pack",
+      "name": "Anime0t4ku Wallpapers",
+      "author": "Anime0t4ku",
+      "date_added": "2026-06-23T00:00:00Z",
+      "description": "A personal wallpaper pack by Anime0t4ku, made without fixed constraints. Themes can vary across anime, movies, games, systems, comics, and more.",
+      "visibility": "public",
+      "sort_order": 40,
+      "project_url": "https://github.com/Anime0t4ku/MiSTerWallpapers",
+      "thumbnail": "assets/thumbnails/wallpaper_packs/anime0t4ku_wallpapers.png",
+      "resolved_thumbnail": "assets/thumbnails/wallpaper_packs/anime0t4ku_wallpapers.png",
+      "gallery": [],
+      "backend": {
+        "kind": "wallpaper_pack",
+        "execution": "declarative",
+        "legacy_handler": "wallpaper_pack",
+        "modes": [
+          "online",
+          "sd_card"
+        ],
+        "actions": [
+          "install_update",
+          "uninstall",
+          "open_wallpaper_folder"
+        ],
+        "ini": [],
+        "compatibility": {
+          "adapter_id": "wallpaper_pack",
+          "source_refs": {
+            "status": "core.install_center:check_wallpaper_status",
+            "install": "core.install_center:install_wallpaper_pack",
+            "uninstall": "core.install_center:uninstall_wallpaper_pack"
+          },
+          "notes": "Reuse current scoped operation and status semantics until equivalence is tested.",
+          "execution_scope": "fallback_until_parity_verified"
+        },
+        "wallpaper": {
+          "database_url": "https://raw.githubusercontent.com/Anime0t4ku/MiSTerWallpapers/db/db/0t4kuwallpapers.json.zip",
+          "raw_base": "https://raw.githubusercontent.com/Anime0t4ku/MiSTerWallpapers/main/",
+          "target": "/media/fat/wallpapers",
+          "variants": [],
+          "variant_43_tokens": []
+        },
+        "detection": {
+          "method": "wallpaper_inventory"
+        },
+        "update": {
+          "method": "wallpaper_missing",
+          "enabled": true
+        },
+        "uninstall": {
+          "method": "wallpaper_inventory"
+        },
+        "requires": [
+          "install-center.v2",
+          "wallpaper_pack.v1"
+        ]
+      }
+    }
+  ]
+}

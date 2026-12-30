@@ -10,6 +10,7 @@ from PyQt6.QtWidgets import (
     QGridLayout,
     QGroupBox,
     QHBoxLayout,
+    QBoxLayout,
     QLabel,
     QLineEdit,
     QMessageBox,
@@ -23,6 +24,8 @@ from PyQt6.QtWidgets import (
 )
 
 from ui.tab_header import create_tab_header
+from ui.responsive import ActivePageStack
+from core.theme import make_scaler
 from ui.scaling import set_text_button_min_width
 from ui.tabs.device_tab import DeviceTab
 from core.config import save_config
@@ -57,7 +60,7 @@ class ConnectionTab(QWidget):
         outer_layout.setContentsMargins(0, 0, 0, 0)
         outer_layout.setSpacing(0)
 
-        self.state_stack = QStackedWidget()
+        self.state_stack = ActivePageStack()
         self.state_stack.setObjectName("ConnectionStateStack")
         outer_layout.addWidget(self.state_stack)
 
@@ -72,7 +75,7 @@ class ConnectionTab(QWidget):
         self.connection_scroll.setWidgetResizable(True)
         self.connection_scroll.setFrameShape(QFrame.Shape.NoFrame)
         self.connection_scroll.setHorizontalScrollBarPolicy(
-            Qt.ScrollBarPolicy.ScrollBarAlwaysOff
+            Qt.ScrollBarPolicy.ScrollBarAsNeeded
         )
         page_layout.addWidget(self.connection_scroll)
 
@@ -91,7 +94,7 @@ class ConnectionTab(QWidget):
         self.device_scroll.setWidgetResizable(True)
         self.device_scroll.setFrameShape(QFrame.Shape.NoFrame)
         self.device_scroll.setHorizontalScrollBarPolicy(
-            Qt.ScrollBarPolicy.ScrollBarAlwaysOff
+            Qt.ScrollBarPolicy.ScrollBarAsNeeded
         )
         self.device_scroll.setWidget(self.device_dashboard)
         self.state_stack.addWidget(self.device_scroll)
@@ -134,9 +137,9 @@ class ConnectionTab(QWidget):
             QWidget#ConnectionPage QGroupBox#SupportCard {
                 background-color: palette(alternate-base);
                 border: 1px solid palette(button);
-                border-radius: 12px;
-                margin-top: 18px;
-                padding: 14px;
+                border-radius: 9px;
+                margin-top: 14px;
+                padding: 4px;
                 font-weight: 700;
             }
 
@@ -165,7 +168,7 @@ class ConnectionTab(QWidget):
         header_text_layout.setContentsMargins(0, 0, 0, 0)
         header_text_layout.setSpacing(3)
 
-        header_title = create_tab_header(self.main_window, "Connection", "connection")
+        header_title = create_tab_header(self.main_window, "Connect to MiSTer", "connection")
 
         self.mode_hint_label = QLabel("Choose Online / SSH or Offline / SD Card mode.")
         self.mode_hint_label.setObjectName("SectionHint")
@@ -214,10 +217,13 @@ class ConnectionTab(QWidget):
         status_row.addStretch(1)
         status_row.addWidget(self.status_banner)
         status_row.addStretch(1)
+        # Global status is already visible in the persistent workspace toolbar.
+        # Keep the mirrored labels for older page code without duplicating them.
         main_layout.addLayout(status_row)
+        self.status_banner.hide()
 
-        self.content_row = QHBoxLayout()
-        self.content_row.setSpacing(24)
+        self.content_row = QBoxLayout(QBoxLayout.Direction.LeftToRight)
+        self.content_row.setSpacing(18)
         main_layout.addLayout(self.content_row, stretch=1)
 
         self.connection_group = QGroupBox("")
@@ -226,7 +232,7 @@ class ConnectionTab(QWidget):
             QSizePolicy.Policy.Expanding,
             QSizePolicy.Policy.Expanding,
         )
-        self.connection_group.setMaximumWidth(820)
+        self.connection_group.setMaximumWidth(860)
 
         connection_layout = QVBoxLayout()
         connection_layout.setContentsMargins(0, 0, 0, 0)
@@ -236,7 +242,7 @@ class ConnectionTab(QWidget):
         self.mode_frame = QGroupBox("Mode")
         self.mode_frame.setObjectName("ConnectionCard")
         mode_layout = QHBoxLayout(self.mode_frame)
-        mode_layout.setContentsMargins(16, 20, 16, 14)
+        mode_layout.setContentsMargins(14, 14, 14, 10)
         mode_layout.setSpacing(14)
 
         self.online_mode_radio = QRadioButton("Online / SSH")
@@ -257,7 +263,7 @@ class ConnectionTab(QWidget):
         self.saved_group = QGroupBox("Saved Device Profiles")
         self.saved_group.setObjectName("ConnectionCard")
         saved_layout = QHBoxLayout(self.saved_group)
-        saved_layout.setContentsMargins(16, 18, 16, 14)
+        saved_layout.setContentsMargins(14, 14, 14, 10)
         saved_layout.setSpacing(10)
 
         profile_label = QLabel("Profile")
@@ -265,7 +271,7 @@ class ConnectionTab(QWidget):
         self.profile_selector = QComboBox()
         self.profile_selector.setPlaceholderText("Select Device")
         self.profile_selector.setCurrentIndex(-1)
-        self.profile_selector.setMinimumWidth(260)
+        self.profile_selector.setMinimumWidth(195)
         self.profile_selector.setMaximumWidth(420)
         self.profile_selector.setSizePolicy(
             QSizePolicy.Policy.Expanding,
@@ -277,36 +283,34 @@ class ConnectionTab(QWidget):
         self.delete_profile_btn = QPushButton("Delete")
         set_text_button_min_width(self.delete_profile_btn, 80)
 
-        saved_layout.addStretch(1)
         saved_layout.addWidget(profile_label)
         saved_layout.addWidget(self.profile_selector, stretch=1)
         saved_layout.addWidget(self.edit_profile_btn)
         saved_layout.addWidget(self.delete_profile_btn)
-        saved_layout.addStretch(1)
         online_layout.addWidget(self.saved_group)
 
         self.details_group = QGroupBox("Connection Details")
         self.details_group.setObjectName("ConnectionCard")
         details_layout = QGridLayout(self.details_group)
-        details_layout.setContentsMargins(16, 20, 16, 14)
+        details_layout.setContentsMargins(14, 14, 14, 10)
         details_layout.setHorizontalSpacing(10)
         details_layout.setVerticalSpacing(6)
 
         self.ip_input = QLineEdit()
         self.ip_input.setPlaceholderText("MiSTer IP")
-        self.ip_input.setMinimumWidth(150)
+        self.ip_input.setMinimumWidth(110)
 
         self.user_input = QLineEdit()
         self.user_input.setText("root")
-        self.user_input.setMinimumWidth(130)
+        self.user_input.setMinimumWidth(95)
 
         self.pass_input = QLineEdit()
         self.pass_input.setText("1")
         self.pass_input.setEchoMode(QLineEdit.EchoMode.Password)
-        self.pass_input.setMinimumWidth(130)
+        self.pass_input.setMinimumWidth(95)
 
         self.scan_btn = QPushButton("Scan Network")
-        self.scan_btn.setMinimumWidth(150)
+        self.scan_btn.setMinimumWidth(120)
 
         ip_label = QLabel("IP Address")
         user_label = QLabel("Username")
@@ -314,27 +318,25 @@ class ConnectionTab(QWidget):
         for label in (ip_label, user_label, pass_label):
             label.setStyleSheet("font-weight: 600;")
 
-        details_layout.addWidget(ip_label, 0, 0)
-        details_layout.addWidget(user_label, 0, 1)
-        details_layout.addWidget(pass_label, 0, 2)
-        details_layout.addWidget(self.ip_input, 1, 0)
-        details_layout.addWidget(self.user_input, 1, 1)
-        details_layout.addWidget(self.pass_input, 1, 2)
-        details_layout.addWidget(
-            self.scan_btn,
-            1,
-            3,
-            alignment=Qt.AlignmentFlag.AlignHCenter,
-        )
-        details_layout.setColumnStretch(0, 2)
+        # Server address spans the form; credentials share a second row.
+        details_layout.addWidget(ip_label, 0, 0, 1, 2)
+        address_row = QHBoxLayout()
+        address_row.setSpacing(10)
+        address_row.addWidget(self.ip_input, 1)
+        address_row.addWidget(self.scan_btn)
+        details_layout.addLayout(address_row, 1, 0, 1, 2)
+        details_layout.addWidget(user_label, 2, 0)
+        details_layout.addWidget(pass_label, 2, 1)
+        details_layout.addWidget(self.user_input, 3, 0)
+        details_layout.addWidget(self.pass_input, 3, 1)
+        details_layout.setColumnStretch(0, 1)
         details_layout.setColumnStretch(1, 1)
-        details_layout.setColumnStretch(2, 1)
         online_layout.addWidget(self.details_group)
 
         self.actions_group = QGroupBox("Actions")
         self.actions_group.setObjectName("ConnectionCard")
         actions_layout = QHBoxLayout(self.actions_group)
-        actions_layout.setContentsMargins(16, 20, 16, 14)
+        actions_layout.setContentsMargins(14, 14, 14, 10)
         actions_layout.setSpacing(10)
 
         self.connect_btn = QPushButton("Connect")
@@ -357,13 +359,13 @@ class ConnectionTab(QWidget):
         self.advanced_group = QGroupBox("Advanced SSH Options")
         self.advanced_group.setObjectName("ConnectionCard")
         advanced_layout = QVBoxLayout(self.advanced_group)
-        advanced_layout.setContentsMargins(16, 20, 16, 14)
+        advanced_layout.setContentsMargins(14, 14, 14, 10)
         advanced_layout.setSpacing(10)
 
         self.advanced_ssh_warning_label = QLabel(
             "Only enable these if you know you need them."
         )
-        self.advanced_ssh_warning_label.setStyleSheet("color: #f39c12;")
+        self.advanced_ssh_warning_label.setObjectName("WarningText")
         self.advanced_ssh_warning_label.setWordWrap(True)
 
         self.use_ssh_agent_checkbox = QCheckBox("Use OS SSH Agent")
@@ -399,7 +401,7 @@ class ConnectionTab(QWidget):
         self.offline_group = QGroupBox("Offline SD Card")
         self.offline_group.setObjectName("ConnectionCard")
         offline_layout = QVBoxLayout(self.offline_group)
-        offline_layout.setContentsMargins(16, 20, 16, 14)
+        offline_layout.setContentsMargins(14, 14, 14, 10)
         offline_layout.setSpacing(12)
 
         offline_info_label = QLabel(
@@ -415,7 +417,7 @@ class ConnectionTab(QWidget):
         self.offline_sd_input = QLineEdit()
         self.offline_sd_input.setPlaceholderText("MiSTer SD card root")
         self.offline_sd_input.setText(self.selected_sd_root())
-        self.offline_sd_input.setMinimumWidth(320)
+        self.offline_sd_input.setMinimumWidth(150)
         self.offline_sd_input.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
 
         self.browse_sd_btn = QPushButton("Browse...")
@@ -473,11 +475,11 @@ class ConnectionTab(QWidget):
 
         self.support_group = QGroupBox("Thank You")
         self.support_group.setObjectName("SupportCard")
-        self.support_group.setMinimumWidth(320)
+        self.support_group.setMinimumWidth(0)
         self.support_group.setMaximumWidth(380)
         self.support_group.setSizePolicy(
-            QSizePolicy.Policy.Fixed,
-            QSizePolicy.Policy.Fixed,
+            QSizePolicy.Policy.Expanding,
+            QSizePolicy.Policy.Preferred,
         )
 
         support_layout = QVBoxLayout(self.support_group)
@@ -505,6 +507,7 @@ class ConnectionTab(QWidget):
             "Your support also helps cover the ongoing development and hosting costs."
         )
         self.support_message_label.setWordWrap(True)
+        self.support_message_label.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.MinimumExpanding)
         self.support_message_label.setTextFormat(Qt.TextFormat.PlainText)
 
         self.patreon_button = QPushButton("Patreon")
@@ -528,7 +531,6 @@ class ConnectionTab(QWidget):
         support_layout.addWidget(self.support_headline_label)
         support_layout.addWidget(self.support_message_label)
         support_layout.addLayout(support_button_row)
-        support_layout.addStretch()
         support_layout.addLayout(dismiss_row)
 
         self.support_group.hide()
@@ -541,12 +543,34 @@ class ConnectionTab(QWidget):
         QTimer.singleShot(0, self.sync_support_height)
 
     def sync_support_height(self):
+        """Keep the form readable: stack the support card below on narrow windows."""
         if not hasattr(self, "support_group") or not hasattr(self, "connection_group"):
             return
-        self.connection_group.adjustSize()
-        target_height = self.connection_group.sizeHint().height()
-        if target_height > 0:
-            self.support_group.setFixedHeight(target_height)
+        wide = self.connection_scroll.viewport().width() >= 1050
+        desired = QBoxLayout.Direction.LeftToRight if wide else QBoxLayout.Direction.TopToBottom
+        self.content_row.setDirection(desired)
+        self.content_row.setStretch(0, 0)
+        self.content_row.setStretch(1, 1 if wide else 0)
+        self.content_row.setStretch(2, 0)
+        self.content_row.setStretch(3, 1 if not wide else 0)
+        self.content_row.setAlignment(self.connection_group, Qt.AlignmentFlag.AlignTop if wide else Qt.AlignmentFlag(0))
+        self.content_row.setAlignment(self.support_group, Qt.AlignmentFlag.AlignTop if wide else Qt.AlignmentFlag(0))
+        self.support_group.setMaximumWidth(350 if wide else 860)
+        scale = make_scaler(self.main_window.get_ui_scale_percent())
+        self.support_group.setMinimumHeight(scale(430) if wide else 0)
+        self.support_group.setMaximumHeight(16777215)
+        QTimer.singleShot(0, self._fit_support_copy)
+
+    def _fit_support_copy(self):
+        if self.support_group.isVisible():
+            width = max(1, self.support_message_label.width())
+            scale = make_scaler(self.main_window.get_ui_scale_percent())
+            self.support_message_label.setMinimumHeight(max(scale(160), self.support_message_label.heightForWidth(width)))
+            self.support_headline_label.setMinimumHeight(max(0, self.support_headline_label.heightForWidth(width)))
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        QTimer.singleShot(0, self.sync_support_height)
 
     def connect_signals(self):
         self.online_mode_radio.toggled.connect(self.handle_mode_changed)
@@ -1049,6 +1073,18 @@ class ConnectionTab(QWidget):
         self.connect_save_btn.setEnabled(not profile_loaded)
         self.save_profile_btn.setEnabled(not profile_loaded)
 
+    def begin_connection_attempt(self):
+        self.connect_btn.setText("Connecting…")
+        self.connect_btn.setEnabled(False)
+        for widget in (
+            self.online_mode_radio, self.offline_mode_radio,
+            self.ip_input, self.user_input, self.pass_input,
+            self.scan_btn, self.connect_save_btn, self.save_profile_btn,
+            self.profile_selector, self.edit_profile_btn, self.delete_profile_btn,
+            self.use_ssh_agent_checkbox, self.look_for_ssh_keys_checkbox,
+        ):
+            widget.setEnabled(False)
+
     def apply_connected_state(self):
         self.sync_status_from_main_window()
         self.state_stack.setCurrentWidget(self.device_scroll)
@@ -1113,6 +1149,10 @@ class ConnectionTab(QWidget):
         self.update_save_buttons_state()
 
     def update_connection_state(self, lightweight=True):
+        if getattr(self.main_window, "manual_connect_worker", None) is not None:
+            self.begin_connection_attempt()
+            return
+
         del lightweight
 
         if self.mode_switch_in_progress:
@@ -1209,6 +1249,7 @@ class ConnectionTab(QWidget):
 
         return self.profile_selector.currentText()
     def refresh_theme(self):
+        self.sync_support_height()
         if hasattr(self, "device_dashboard") and hasattr(self.device_dashboard, "refresh_theme"):
             self.device_dashboard.refresh_theme()
 

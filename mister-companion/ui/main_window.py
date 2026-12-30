@@ -1,4 +1,6 @@
 import platform
+import logging
+import time
 import re
 from pathlib import Path
 from core.open_helpers import open_uri
@@ -15,7 +17,9 @@ from PyQt6.QtWidgets import (
     QMainWindow,
     QMessageBox,
     QPushButton,
-    QTabWidget,
+    QScrollArea,
+    QToolButton,
+    QMenu,
     QVBoxLayout,
     QWidget,
     QSizePolicy,
@@ -58,6 +62,8 @@ from ui.tabs.app_settings_tab import AppSettingsTab
 from ui.dialogs.changelog_dialog import ChangelogDialog
 from ui.dialogs.update_available_dialog import UpdateAvailableDialog
 from ui.scaling import refresh_control_minimum_heights
+from ui.page_stack import PageStack
+from ui.navigation import NAVIGATION_ORDER, FlexibleLabel
 from ui.tabs.connection_tab import ConnectionTab
 from ui.tabs.flash_tab import FlashTab
 from ui.tabs.file_manager_tab import FileManagerTab
@@ -91,21 +97,6 @@ UI_SCALE_OPTIONS = [75, 80, 85, 90, 95, 100, 105, 110, 115, 120, 125]
 DEFAULT_UI_SCALE_PERCENT = 100
 
 
-class UpwardComboBox(QComboBox):
-    def showPopup(self):
-        super().showPopup()
-
-        try:
-            popup = self.view().window()
-            popup_height = popup.height()
-            if popup_height <= 0:
-                popup_height = popup.sizeHint().height()
-            position = self.mapToGlobal(QPoint(0, 0))
-            popup.move(position.x(), position.y() - popup_height)
-        except Exception:
-            pass
-
-
 class UpdateCheckWorker(QThread):
     result = pyqtSignal(object)
     error = pyqtSignal(str)
@@ -116,6 +107,29 @@ class UpdateCheckWorker(QThread):
             self.result.emit(info)
         except Exception as e:
             self.error.emit(str(e))
+
+
+class ManualConnectWorker(QThread):
+    """Perform SSH negotiation without mutating the shared UI connection."""
+    def __init__(self, host, username, password, use_agent, look_for_keys, parent=None):
+        super().__init__(parent)
+        self.host = host
+        self.username = username
+        self.password = password
+        self.use_agent = use_agent
+        self.look_for_keys = look_for_keys
+        self.session = MiSTerConnection()
+        self.success = False
+        self.error_message = "Unable to connect to MiSTer."
+
+    def run(self):
+        try:
+            self.success = self.session.connect(
+                self.host, self.username, self.password,
+                use_ssh_agent=self.use_agent, look_for_ssh_keys=self.look_for_keys,
+            )
+        except Exception as exc:
+            self.error_message = str(exc)
 
 
 class MainWindow(QMainWindow):
@@ -135,6 +149,7 @@ class MainWindow(QMainWindow):
             else ""
         )
 
+        self.manual_connect_worker = None
         self.connection_check_worker = None
         self.connection_fail_count = 0
         self.connection_fail_threshold = 3
@@ -154,7 +169,15 @@ class MainWindow(QMainWindow):
 
         self._closing = False
         self._tab_refresh_generation = 0
+        self._last_navigation_input = time.monotonic()
+        self._preload_queue = [3, 4, 5, 13, 6, 7, 9, 10, 11, 12, 8]
+        self._theme_revision = 0
         self._focus_mode = False
+        self._sidebar_compact = None
+        self._svg_icon_cache = {}
+        self._sidebar_mode = self.config_data.get('sidebar_mode', 'auto')
+        if self._sidebar_mode not in ('auto', 'expanded', 'compact'):
+            self._sidebar_mode = 'auto'
 
         self.setWindowFlags(
             Qt.WindowType.Window
@@ -163,7 +186,7 @@ class MainWindow(QMainWindow):
             | Qt.WindowType.WindowMaximizeButtonHint
             | Qt.WindowType.WindowCloseButtonHint
         )
-        self.setMinimumSize(1100, 830)
+        self.setMinimumSize(860, 540)
 
         self.setWindowTitle(f"{APP_NAME} {APP_VERSION}")
         self.apply_default_window_size()
@@ -181,34 +204,42 @@ class MainWindow(QMainWindow):
         self.content_widget = content_widget
         content_layout = QVBoxLayout(content_widget)
         self.content_layout = content_layout
-        content_layout.setContentsMargins(8, 8, 8, 8)
-        content_layout.setSpacing(6)
+        content_layout.setContentsMargins(0, 0, 0, 0)
+        content_layout.setSpacing(0)
         root_layout.addWidget(content_widget, 1)
 
         self.content_area = QWidget()
         self.content_area_layout = QHBoxLayout(self.content_area)
         self.content_area_layout.setContentsMargins(0, 0, 0, 0)
-        self.content_area_layout.setSpacing(8)
+        self.content_area_layout.setSpacing(0)
 
         self.side_menu = QFrame()
         self.side_menu.setObjectName("SideMenu")
         self.side_menu_layout = QVBoxLayout(self.side_menu)
-        self.side_menu_layout.setContentsMargins(8, 8, 8, 8)
-        self.side_menu_layout.setSpacing(6)
+        self.side_menu_layout.setContentsMargins(10, 12, 10, 10)
+        self.side_menu_layout.setSpacing(8)
         self.side_menu_buttons = []
         self.side_menu_button_group = QButtonGroup(self)
         self.side_menu_button_group.setExclusive(True)
         self.side_menu_button_group.idClicked.connect(self.on_side_menu_clicked)
-        self.tabs = QTabWidget()
-        self.tabs.setIconSize(TAB_ICON_SIZE)
+        self.tabs = PageStack()
+        self.workspace = QWidget()
+        self.workspace.setObjectName("Workspace")
+        self.workspace_layout = QVBoxLayout(self.workspace)
+        self.workspace_layout.setContentsMargins(0, 0, 0, 0)
+        self.workspace_layout.setSpacing(0)
 
         self.content_area_layout.addWidget(self.side_menu)
-        self.content_area_layout.addWidget(self.tabs, 1)
+        self.content_area_layout.addWidget(self.workspace, 1)
         content_layout.addWidget(self.content_area, 1)
 
-        self.footer_widget = QWidget()
+        # Keep the existing status/scale/theme attributes for pages that mirror
+        # them, but present them in a persistent toolbar above the workspace.
+        self.footer_widget = QFrame()
+        self.footer_widget.setObjectName("WorkspaceToolbar")
         bottom_bar = QHBoxLayout(self.footer_widget)
-        bottom_bar.setContentsMargins(0, 0, 0, 0)
+        self.status_toolbar_layout = bottom_bar
+        bottom_bar.setContentsMargins(16, 8, 16, 8)
         bottom_bar.setSpacing(8)
 
         self.connection_status_title_label = QLabel("MiSTer:")
@@ -217,6 +248,10 @@ class MainWindow(QMainWindow):
         self.connection_status_label.setStyleSheet("font-weight: bold; color: #e74c3c;")
         bottom_bar.addWidget(self.connection_status_title_label)
         bottom_bar.addWidget(self.connection_status_label)
+        self.target_status_label = FlexibleLabel()
+        self.target_status_label.setObjectName("TargetStatus")
+        self.target_status_label.hide()
+        bottom_bar.addWidget(self.target_status_label, 1)
 
         self.footer_cloud_title_label = QLabel("Cloud:")
         self.footer_cloud_title_label.setStyleSheet("font-weight: bold;")
@@ -232,7 +267,7 @@ class MainWindow(QMainWindow):
 
         self.check_update_button = None
 
-        self.scale_combo = UpwardComboBox()
+        self.scale_combo = QComboBox()
         self.scale_combo.setToolTip("UI Scale")
         self.scale_combo.addItems([f"{value}%" for value in UI_SCALE_OPTIONS])
         self.scale_combo.setMinimumWidth(78)
@@ -246,7 +281,8 @@ class MainWindow(QMainWindow):
 
         self.apply_linux_footer_button_sizing()
 
-        content_layout.addWidget(self.footer_widget)
+        self.workspace_layout.addWidget(self.footer_widget)
+        self.workspace_layout.addWidget(self.tabs, 1)
 
         self.setCentralWidget(central_widget)
         self.app.installEventFilter(self)
@@ -294,70 +330,26 @@ class MainWindow(QMainWindow):
         self.remote_tab = RemoteTab(self)
         self.tabs.addTab(self.remote_tab, self.tab_icon("remote"), "Remote")
 
-        self.bluebridge_tab = BlueBridgeTab(self)
-        self.tabs.addTab(self.bluebridge_tab, self.tab_icon("bluebridge"), "MC BlueBridge")
-
-        self.file_manager_tab = FileManagerTab(self)
-        self.tabs.addTab(
-            self.file_manager_tab,
-            self.tab_icon("file_manager"),
-            "File Manager",
-        )
-
-        self.install_center_tab = InstallCenterTab(self)
-        self.tabs.addTab(self.install_center_tab, self.tab_icon("scripts"), "Install Center")
-
-        self.mister_settings_tab = MiSTerSettingsTab(self)
-        self.tabs.addTab(
-            self.mister_settings_tab,
-            self.tab_icon("mister_settings"),
-            "MiSTer Settings",
-        )
-
-        self.savemanager_tab = SaveManagerTab(self)
-        self.tabs.addTab(
-            self.savemanager_tab,
-            self.tab_icon("savemanager"),
-            "SaveManager",
-        )
-
-        self.misterzine_tab = MiSTerZineTab(self)
-        self.tabs.addTab(
-            self.misterzine_tab,
-            self.tab_icon("misterzine"),
-            "MiSTerZine",
-        )
-
-        self.manuals_tab = ManualsTab(self)
-        self.tabs.addTab(
-            self.manuals_tab,
-            self.tab_icon("manuals"),
-            "Manuals",
-        )
-
-        self.retroachievements_tab = RetroAchievementsTab(self)
-        self.tabs.addTab(
-            self.retroachievements_tab,
-            self.tab_icon("retroachievements"),
-            "RetroAchievements",
-        )
-
-        self.zapscripts_tab = ZapScriptsTab(self)
-        self.tabs.addTab(
-            self.zapscripts_tab,
-            self.tab_icon("zapscripts"),
-            "ZapScripts",
-        )
-
-        self.zapscraper_tab = ZapScraperTab(self)
-        self.tabs.addTab(
-            self.zapscraper_tab,
-            self.tab_icon("zapscraper"),
-            "ZapScraper",
-        )
-
-        self.tools_tab = ToolsTab(self)
-        self.tabs.addTab(self.tools_tab, self.tab_icon("tools"), "Tools")
+        # These pages retain their original instances after first use.
+        # Keep Flash, MiSTer, Remote and App Settings eager because setup,
+        # BlueBridge's daemon controls and cloud synchronization reference them.
+        for attr, factory, icon, label in (
+            ("bluebridge_tab", BlueBridgeTab, "bluebridge", "MC BlueBridge"),
+            ("file_manager_tab", FileManagerTab, "file_manager", "File Manager"),
+            ("install_center_tab", InstallCenterTab, "scripts", "Install Center"),
+            ("mister_settings_tab", MiSTerSettingsTab, "mister_settings", "MiSTer Settings"),
+            ("savemanager_tab", SaveManagerTab, "savemanager", "SaveManager"),
+            ("misterzine_tab", MiSTerZineTab, "misterzine", "MiSTerZine"),
+            ("manuals_tab", ManualsTab, "manuals", "Manuals"),
+            ("retroachievements_tab", RetroAchievementsTab, "retroachievements", "RetroAchievements"),
+            ("zapscripts_tab", ZapScriptsTab, "zapscripts", "ZapScripts"),
+            ("zapscraper_tab", ZapScraperTab, "zapscraper", "ZapScraper"),
+            ("tools_tab", ToolsTab, "tools", "Tools"),
+        ):
+            self.tabs.addLazyTab(
+                lambda attr=attr, factory=factory: self._create_page(attr, factory),
+                self.tab_icon(icon), label,
+            )
 
         self.app_settings_tab = AppSettingsTab(self)
         self.tabs.addTab(self.app_settings_tab, self.tab_icon("settings"), "App Settings")
@@ -387,6 +379,41 @@ class MainWindow(QMainWindow):
         QTimer.singleShot(300, self.show_setup_notice)
         QTimer.singleShot(1500, self.check_for_updates_on_startup)
 
+        # Build remaining page UIs gradually after the first window paint.
+        # Data refresh stays on the normal active-page path.
+        self._preload_timer = QTimer(self)
+        self._preload_timer.setSingleShot(True)
+        self._preload_timer.timeout.connect(self._preload_next_page)
+        self._preload_timer.start(700)
+
+    def _preload_next_page(self):
+        if self._closing:
+            return
+        if not self._preload_queue:
+            return
+        if (not self.isVisible() or self.isMinimized() or
+                QApplication.activeModalWidget() is not None or
+                QApplication.activePopupWidget() is not None or
+                time.monotonic() - self._last_navigation_input < 0.6):
+            self._preload_timer.start(400)
+            return
+        while self._preload_queue:
+            index = self._preload_queue.pop(0)
+            if self.tabs.widget(index) is not None:
+                continue
+            try:
+                self.tabs.preload_page(index)
+            except Exception:
+                logging.exception("Could not preload %s; will retry on navigation", self.tabs.tabText(index))
+            break
+        if self._preload_queue:
+            self._preload_timer.start(200)
+
+
+    def _create_page(self, attr, factory):
+        page = factory(self)
+        setattr(self, attr, page)
+        return page
 
     def tab_entries(self):
         return [
@@ -408,112 +435,149 @@ class MainWindow(QMainWindow):
         ]
 
     def build_side_menu(self):
-        if not hasattr(self, "side_menu_layout"):
-            return
-
-        while self.side_menu_layout.count():
-            item = self.side_menu_layout.takeAt(0)
-            widget = item.widget()
-            if widget is not None:
-                widget.deleteLater()
-
-        self.side_menu_buttons = []
-        max_text_width = 0
-        font_metrics = self.fontMetrics()
-
+        self.side_menu_buttons = [None] * len(self.tab_entries())
+        brand = QHBoxLayout()
+        brand.setContentsMargins(0, 0, 0, 0)
+        brand.setSpacing(6)
         self.side_menu_logo_label = QLabel()
         self.side_menu_logo_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.side_menu_layout.addWidget(self.side_menu_logo_label)
-        self.side_menu_layout.addSpacing(6)
+        self.side_menu_logo_label.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        brand.addWidget(self.side_menu_logo_label, 1)
+        self.sidebar_toggle = QToolButton()
+        self.sidebar_toggle.setObjectName("SidebarToggle")
+        self.sidebar_toggle.setAccessibleName("Toggle navigation")
+        self.sidebar_toggle.clicked.connect(self.toggle_sidebar)
+        self.sidebar_toggle.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.sidebar_toggle.customContextMenuRequested.connect(self.sidebar_context_menu)
+        brand.addWidget(self.sidebar_toggle)
+        self.side_menu_layout.addLayout(brand)
 
-        for index, (label, icon_name) in enumerate(self.tab_entries()):
-            button = QPushButton(label)
+        self.nav_scroll = QScrollArea()
+        self.nav_scroll.setObjectName("NavScroll")
+        self.nav_scroll.setFrameShape(QFrame.Shape.NoFrame)
+        self.nav_scroll.setWidgetResizable(True)
+        self.nav_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.nav_body = QWidget()
+        self.nav_body.setObjectName("NavBody")
+        nav_layout = QVBoxLayout(self.nav_body)
+        nav_layout.setContentsMargins(0, 0, 2, 0)
+        nav_layout.setSpacing(3)
+        entries = self.tab_entries()
+        for index in NAVIGATION_ORDER:
+            if index == 14:
+                nav_layout.addStretch(1)
+            name, icon_name = entries[index]
+            button = QPushButton(name)
             button.setObjectName("SideMenuButton")
             button.setCheckable(True)
-            button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-            button.setIcon(self.tab_icon(icon_name))
-            button.setIconSize(TAB_ICON_SIZE)
-            button.setMinimumHeight(34)
-            max_text_width = max(max_text_width, font_metrics.horizontalAdvance(label))
+            button.setAccessibleName(name)
+            button.setToolTip(name)
+            button.setCursor(Qt.CursorShape.PointingHandCursor)
             self.side_menu_button_group.addButton(button, index)
-            self.side_menu_buttons.append((button, icon_name))
-            self.side_menu_layout.addWidget(button)
+            self.side_menu_buttons[index] = (button, icon_name)
+            nav_layout.addWidget(button)
+        self.nav_scroll.setWidget(self.nav_body)
+        self.side_menu_layout.addWidget(self.nav_scroll, 1)
+        self.sidebar_version = QLabel(APP_VERSION)
+        self.sidebar_version.setObjectName("SidebarVersion")
+        self.sidebar_version.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.side_menu_layout.addWidget(self.sidebar_version)
+        self.adjust_sidebar(force=True)
+        self.update_side_menu_selection(self.tabs.currentIndex())
 
-        width = max_text_width + 56
-        width = max(132, min(190, width))
+    def sidebar_context_menu(self, pos):
+        menu = QMenu(self.sidebar_toggle)
+        for value, name in (("auto", "Automatic"), ("expanded", "Expanded"), ("compact", "Icons only")):
+            action = menu.addAction(name)
+            action.setCheckable(True)
+            action.setChecked(self._sidebar_mode == value)
+            action.triggered.connect(lambda checked=False, mode=value: self.set_sidebar_mode(mode))
+        menu.exec(self.sidebar_toggle.mapToGlobal(pos))
 
-        for button, _ in self.side_menu_buttons:
-            button.setFixedWidth(width)
+    def set_sidebar_mode(self, mode):
+        self._sidebar_mode = mode
+        self.config_data["sidebar_mode"] = mode
+        save_config(self.config_data)
+        self.adjust_sidebar(force=True)
 
-        self.side_menu.setFixedWidth(width + 16)
+    def toggle_sidebar(self):
+        self.set_sidebar_mode("expanded" if self._sidebar_compact else "compact")
+
+    def adjust_sidebar(self, force=False):
+        if not hasattr(self, "nav_scroll"):
+            return
+        s = make_scaler(self.get_ui_scale_percent())
+        compact = self._sidebar_mode == "compact" or (
+            self._sidebar_mode == "auto" and (self.width() < s(1130) or self.height() < s(720))
+        )
+        if compact == self._sidebar_compact and not force:
+            return
+        self._sidebar_compact = compact
+        self.side_menu.setFixedWidth(s(76 if compact else 218))
+        self.side_menu_layout.setContentsMargins(s(9), s(12), s(9), s(10))
+        self.sidebar_toggle.setText("›" if compact else "‹")
+        self.sidebar_toggle.setToolTip(
+            ("Expand navigation" if compact else "Collapse navigation")
+            + " (right-click for automatic mode)"
+        )
+        self.sidebar_toggle.setFixedSize(s(27), s(30))
+        self.side_menu_logo_label.setVisible(not compact)
+        self.sidebar_version.setVisible(not compact)
+        for index, (button, _) in enumerate(self.side_menu_buttons):
+            button.setText("" if compact else self.tab_entries()[index][0])
+            button.setIconSize(QSize(s(19), s(19)))
+            button.setMinimumHeight(s(36))
         self.update_side_menu_logo()
-        self.side_menu_layout.addStretch()
-        self.update_side_menu_selection(self.tabs.currentIndex() if hasattr(self, "tabs") else 0)
+        self.update_side_menu_style()
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self.adjust_sidebar()
 
     def update_side_menu_logo(self, mode: str = ""):
         if not hasattr(self, "side_menu_logo_label"):
             return
-
         preview = getattr(self, "_theme_preview_data", None)
         if isinstance(preview, dict):
             preview_logo = str(preview.get("logo", "")).strip().lower()
-            if preview_logo == "black":
-                logo_mode = "light"
-            elif preview_logo == "white":
-                logo_mode = "dark"
-            else:
-                logo_mode = "dark" if custom_theme_roles(preview)["is_dark"] else "light"
+            logo_mode = ("light" if preview_logo == "black" else "dark" if preview_logo == "white"
+                         else "dark" if custom_theme_roles(preview)["is_dark"] else "light")
         else:
-            if not mode:
-                mode = self.config_data.get("theme_mode", "auto")
-            logo_mode = theme_logo_mode(mode)
-        logo_path = LOGO_DARK_PATH if logo_mode == "dark" else LOGO_LIGHT_PATH
-        if not logo_path.exists():
+            logo_mode = theme_logo_mode(mode or self.config_data.get("theme_mode", "auto"))
+        path = LOGO_DARK_PATH if logo_mode == "dark" else LOGO_LIGHT_PATH
+        if not path.exists():
             self.side_menu_logo_label.clear()
             return
-
         s = make_scaler(self.get_ui_scale_percent())
-        available_width = max(s(110), self.side_menu.width() - s(16))
-        target_size = QSize(available_width, s(48))
-        pixmap = QPixmap(str(logo_path)).scaled(
-            target_size,
-            Qt.AspectRatioMode.KeepAspectRatio,
+        self.side_menu_logo_label.setFixedHeight(s(42))
+        pixmap = QPixmap(str(path)).scaled(
+            QSize(s(150), s(42)), Qt.AspectRatioMode.KeepAspectRatio,
             Qt.TransformationMode.SmoothTransformation,
         )
-        self.side_menu_logo_label.setFixedHeight(s(48))
         self.side_menu_logo_label.setPixmap(pixmap)
 
     def refresh_side_menu_icons(self):
-        if not hasattr(self, "side_menu_buttons"):
-            return
-
-        self.update_side_menu_selection(self.tabs.currentIndex() if hasattr(self, "tabs") else 0)
+        if hasattr(self, "nav_scroll"):
+            self.update_side_menu_selection(self.tabs.currentIndex())
 
     def side_menu_icon(self, icon_name: str, selected: bool = False) -> QIcon:
-        preview = getattr(self, "_theme_preview_data", None)
-        if isinstance(preview, dict):
-            accent = custom_theme_roles(preview)["accent"]
-        else:
-            accent = theme_accent_color(self.config_data.get("theme_mode", "auto"))
-        color = "#ffffff" if selected else accent
-        return self.svg_icon(icon_name, color)
+        palette = self.app.palette()
+        role = QPalette.ColorRole.Highlight if selected else QPalette.ColorRole.WindowText
+        return self.svg_icon(icon_name, palette.color(role).name())
 
     def update_side_menu_selection(self, index: int):
-        if not hasattr(self, "side_menu_buttons"):
+        if not hasattr(self, "nav_scroll"):
             return
-
         for button_index, (button, icon_name) in enumerate(self.side_menu_buttons):
             selected = button_index == index
             button.setChecked(selected)
-            button.setIcon(self.side_menu_icon(icon_name, selected=selected))
+            button.setIcon(self.side_menu_icon(icon_name, selected))
+            if selected and self.nav_scroll.isVisible():
+                self.nav_scroll.ensureWidgetVisible(button, 0, 5)
 
     def on_side_menu_clicked(self, index: int):
-        if self._closing:
+        if self._closing or not 0 <= index < self.tabs.count():
             return
-
-        if index < 0 or index >= self.tabs.count():
-            return
-
         target = self.tabs.widget(index)
         if (
             hasattr(self, "tools_tab")
@@ -521,106 +585,40 @@ class MainWindow(QMainWindow):
             and target is not self.tools_tab
             and not self.tools_tab.can_leave_tab()
         ):
+            self.update_side_menu_selection(self.tabs.currentIndex())
             return
-
         self.tabs.setCurrentIndex(index)
 
-
     def update_side_menu_style(self):
-        if not hasattr(self, "side_menu"):
+        if not hasattr(self, "nav_scroll"):
             return
-
-        preview = getattr(self, "_theme_preview_data", None)
-        palette = self.palette()
-        button = palette.color(QPalette.ColorRole.Button).name()
-        mid = palette.color(QPalette.ColorRole.Mid).name()
-        if isinstance(preview, dict):
-            roles = custom_theme_roles(preview)
-            text = roles["text"]
-            accent = roles["accent"]
-        else:
-            mode = self.config_data.get("theme_mode", "auto")
-            text = theme_text_color(mode)
-            accent = theme_accent_color(mode)
-
+        # Global design tokens handle colors; compact mode only changes alignment.
+        alignment = "center" if self._sidebar_compact else "left"
         self.side_menu.setStyleSheet(
-            f"""
-            QFrame#SideMenu {{
-                background: transparent;
-                border: none;
-            }}
-
-            QPushButton#SideMenuButton {{
-                text-align: left;
-                padding: 7px 10px;
-                border: 1px solid {mid};
-                border-radius: 8px;
-                background-color: {button};
-                color: {text};
-                font-weight: 600;
-            }}
-
-            QPushButton#SideMenuButton:hover {{
-                border-color: {accent};
-            }}
-
-            QPushButton#SideMenuButton:checked {{
-                background-color: {accent};
-                border-color: {accent};
-                color: #ffffff;
-            }}
-            """
+            f"QPushButton#SideMenuButton {{ text-align: {alignment}; }}"
         )
 
     def apply_menu_style(self):
-        """Apply the permanent side-menu navigation layout."""
         if not hasattr(self, "tabs") or not hasattr(self, "side_menu"):
             return
-
         self.side_menu.setVisible(not self._focus_mode)
-        if hasattr(self, "footer_widget"):
-            self.footer_widget.setVisible(not self._focus_mode)
-        self.tabs.tabBar().setVisible(False)
-        self.tabs.setStyleSheet(
-            """
-            QTabWidget::pane {
-                top: 0px;
-            }
-            """
-        )
-
-        if hasattr(self, "content_area_layout"):
-            self.content_area_layout.setSpacing(8)
-
+        self.footer_widget.setVisible(not self._focus_mode)
         self.update_side_menu_selection(self.tabs.currentIndex())
         self.update_side_menu_style()
 
     def enter_focus_mode(self):
-        """Give an integrated workspace the complete Companion content area."""
+        """Keep the original full-workspace mode for NFC art and similar tools."""
         if self._focus_mode:
             return
         self._focus_mode = True
-        self.side_menu.hide()
-        if hasattr(self, "footer_widget"):
-            self.footer_widget.hide()
-        if hasattr(self, "content_layout"):
-            self.content_layout.setContentsMargins(0, 0, 0, 0)
-            self.content_layout.setSpacing(0)
-        self.content_area_layout.setSpacing(0)
+        self.apply_menu_style()
 
     def exit_focus_mode(self):
         if not self._focus_mode:
             return
         self._focus_mode = False
-        if hasattr(self, "content_layout"):
-            self.content_layout.setContentsMargins(8, 8, 8, 8)
-            self.content_layout.setSpacing(6)
-        self.content_area_layout.setSpacing(8)
-        self.side_menu.show()
-        if hasattr(self, "footer_widget"):
-            self.footer_widget.show()
+        self.adjust_sidebar(force=True)
         self.apply_menu_style()
-
 
     def open_support_dialog(self):
         if self._closing:
@@ -636,9 +634,9 @@ class MainWindow(QMainWindow):
         open_uri(FEEDBACK_URL)
 
     def apply_default_window_size(self):
-        preferred_width = 1240
-        preferred_height = 980
-        screen_margin = 80
+        preferred_width = 1360
+        preferred_height = 900
+        screen_margin = 48
 
         screen = QApplication.primaryScreen()
         if screen is None:
@@ -689,6 +687,8 @@ class MainWindow(QMainWindow):
             return super().eventFilter(obj, event)
 
         if isinstance(obj, QWidget) and obj.window() is self:
+            if event.type() in (QEvent.Type.MouseButtonPress, QEvent.Type.KeyPress, QEvent.Type.Wheel):
+                self._last_navigation_input = time.monotonic()
             if hasattr(self, "remote_tab") and self.remote_tab.handle_application_key_event(event):
                 return True
 
@@ -700,6 +700,10 @@ class MainWindow(QMainWindow):
             return QIcon()
 
         color = str(color or "#8b5cf6").strip()
+        cache_key = (name, color)
+        cached = self._svg_icon_cache.get(cache_key)
+        if cached is not None:
+            return cached
 
         try:
             svg = path.read_text(encoding="utf-8")
@@ -710,7 +714,7 @@ class MainWindow(QMainWindow):
             if QSvgRenderer is not None:
                 renderer = QSvgRenderer(data)
                 if renderer.isValid():
-                    pixmap = QPixmap(24, 24)
+                    pixmap = QPixmap(48, 48)
                     pixmap.fill(Qt.GlobalColor.transparent)
 
                     painter = QPainter(pixmap)
@@ -718,7 +722,12 @@ class MainWindow(QMainWindow):
                     painter.end()
 
                     if not pixmap.isNull():
-                        return QIcon(pixmap)
+                        pixmap.setDevicePixelRatio(2.0)
+                        icon = QIcon(pixmap)
+                        if len(self._svg_icon_cache) >= 192:
+                            self._svg_icon_cache.clear()
+                        self._svg_icon_cache[cache_key] = icon
+                        return icon
 
             pixmap = QPixmap()
             if pixmap.loadFromData(data, "SVG"):
@@ -743,6 +752,8 @@ class MainWindow(QMainWindow):
         icon_map = {
             "Flash SD": "flash_sd",
             "MiSTer": "connection",
+            "Remote": "remote",
+            "MC BlueBridge": "bluebridge",
             "File Manager": "file_manager",
             "MiSTer Settings": "mister_settings",
             "Install Center": "scripts",
@@ -773,6 +784,8 @@ class MainWindow(QMainWindow):
             except Exception:
                 icon_size = 19
 
+            icon_size = make_scaler(self.get_ui_scale_percent())(icon_size)
+            label.setFixedSize(icon_size, icon_size)
             color = label.palette().color(QPalette.ColorRole.WindowText).name()
             label.setPixmap(
                 self.svg_icon(str(icon_name), color).pixmap(QSize(icon_size, icon_size))
@@ -1027,6 +1040,43 @@ class MainWindow(QMainWindow):
             pass
 
     def closeEvent(self, event):
+        if self.manual_connect_worker is not None:
+            QMessageBox.information(self, "Connecting", "Please wait for the SSH connection attempt to finish.")
+            event.ignore()
+            return
+        # Do not destroy QThreads (or interrupt installs/SD writes) on exit.
+        guarded_workers = {
+            "install_center_tab": ("load_worker", "task_worker", "item_status_worker"),
+            "flash_tab": ("current_worker", "status_worker"),
+            "misterzine_tab": ("refresh_worker",),
+            "mister_settings_tab": ("refresh_worker", "font_worker", "soft_reboot_worker"),
+            "savemanager_tab": ("worker",),
+            "wallpapers_tab": ("status_worker", "current_worker"),
+            "zapscraper_tab": ("scan_worker", "plan_worker", "scrape_worker", "login_worker"),
+            "app_settings_tab": ("cloud_worker", "mc_updater_check_worker"),
+            "tools_tab": ("worker", "drive_scan_worker"),
+        }
+        active = []
+        for name, attributes in guarded_workers.items():
+            page = getattr(self, name, None)
+            for attr in attributes:
+                worker = getattr(page, attr, None)
+                if isinstance(worker, QThread) and worker.isRunning():
+                    active.append(name.removesuffix("_tab").replace("_", " ").title())
+                    break
+        reboot_worker = getattr(self, "_install_center_soft_reboot_worker", None)
+        if isinstance(reboot_worker, QThread) and reboot_worker.isRunning():
+            active.append("Install Center")
+        if active:
+            QMessageBox.information(self, "Tasks in progress",
+                "Please wait for these tasks to finish before closing MiSTer Companion:\n\n" + "\n".join(active))
+            event.ignore()
+            return
+
+        if hasattr(self, "misterzine_tab") and not self.misterzine_tab.shutdown():
+            QMessageBox.information(self, "MiSTerZine", "An image request is still finishing. Please try closing again shortly.")
+            event.ignore()
+            return
         if hasattr(self, "device_tab"):
             self.device_tab.shutdown()
         if hasattr(self, "file_manager_tab"):
@@ -1048,6 +1098,7 @@ class MainWindow(QMainWindow):
 
         self.save_window_geometry()
         self._closing = True
+        self._preload_timer.stop()
 
         try:
             self.app.removeEventFilter(self)
@@ -1130,6 +1181,27 @@ class MainWindow(QMainWindow):
             self.connection_status_label.setText(value)
             self.connection_status_label.setStyleSheet(f"color: {color}; font-weight: bold;")
 
+        if hasattr(self, "target_status_label"):
+            target = ""
+            if raw.lower().startswith("sd card:"):
+                target = value if value != "No SD Card Selected" else ""
+                self.connection_status_label.setText(value)
+                # The page still mirrors the original full value; the toolbar
+                # label can shrink on narrow windows.
+                self.connection_status_label.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+                self.status_toolbar_layout.setStretchFactor(self.connection_status_label, 1)
+                self.connection_status_label.setToolTip(value)
+            else:
+                self.connection_status_label.setSizePolicy(QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Preferred)
+                self.status_toolbar_layout.setStretchFactor(self.connection_status_label, 0)
+                self.connection_status_label.setToolTip(value)
+                if value == "Connected":
+                    profile = self.connection_tab.get_selected_profile_name() if hasattr(self, "connection_tab") else ""
+                    host = str(getattr(self.connection, "host", "") or "")
+                    target = f"{profile} · {host}" if profile and host and profile != host else profile or host
+            self.target_status_label.setText(target if not raw.lower().startswith("sd card:") else "")
+            self.target_status_label.setVisible(bool(target) and not raw.lower().startswith("sd card:"))
+
         if hasattr(self, "connection_tab"):
             self.connection_tab.sync_status_from_main_window()
 
@@ -1181,12 +1253,14 @@ class MainWindow(QMainWindow):
         )
 
     def refresh_theme(self):
+        self._theme_revision += 1
         self._theme_preview_data = None
         mode = self.config_data.get("theme_mode", "auto")
         ui_scale_percent = self.get_ui_scale_percent()
         self.setUpdatesEnabled(False)
         try:
             apply_theme(self.app, mode, ui_scale_percent)
+            self.adjust_sidebar(force=True)
             self.update_side_menu_logo(mode)
             self.update_theme_button_text()
             self.refresh_tab_icons()
@@ -1196,6 +1270,7 @@ class MainWindow(QMainWindow):
             current_widget = self.current_content_widget()
             if current_widget is not None and hasattr(current_widget, "refresh_theme"):
                 current_widget.refresh_theme()
+                current_widget.setProperty("companionThemeRevision", self._theme_revision)
             refresh_control_minimum_heights()
         finally:
             self.setUpdatesEnabled(True)
@@ -1257,6 +1332,7 @@ class MainWindow(QMainWindow):
         ui_scale_percent = self.get_ui_scale_percent()
         self.setUpdatesEnabled(False)
         try:
+            self._theme_revision += 1
             self._theme_preview_data = dict(theme)
             apply_custom_theme_preview(self.app, theme, ui_scale_percent)
             self.update_side_menu_logo()
@@ -1596,6 +1672,11 @@ class MainWindow(QMainWindow):
 
         self._update_tab_connection_state(current_widget, lightweight=True)
 
+        if (hasattr(current_widget, "refresh_theme") and
+                current_widget.property("companionThemeRevision") != self._theme_revision):
+            current_widget.refresh_theme()
+            current_widget.setProperty("companionThemeRevision", self._theme_revision)
+
         if hasattr(current_widget, "show_refreshing_state"):
             current_widget.show_refreshing_state()
 
@@ -1731,7 +1812,7 @@ class MainWindow(QMainWindow):
         self.reboot_reconnect_timer.start(5000)
 
     def try_reconnect_after_reboot(self):
-        if self._closing:
+        if self._closing or self.manual_connect_worker is not None:
             return
 
         if self.is_offline_mode():
@@ -1758,7 +1839,7 @@ class MainWindow(QMainWindow):
         self.reboot_reconnect_worker = None
 
     def on_reboot_port_check_result(self, ok: bool):
-        if self._closing:
+        if self._closing or self.manual_connect_worker is not None or not self.reboot_reconnect_timer.isActive():
             return
 
         if self.is_offline_mode():
@@ -1825,7 +1906,7 @@ class MainWindow(QMainWindow):
                 )
 
     def connect_to_mister(self):
-        if self._closing:
+        if self._closing or self.manual_connect_worker is not None:
             return
 
         if self.is_offline_mode():
@@ -1843,32 +1924,44 @@ class MainWindow(QMainWindow):
         look_for_ssh_keys = self.config_data.get("look_for_ssh_keys", False)
 
         if not host:
+            self.connection_tab.save_after_next_connect = False
             QMessageBox.warning(self, "Error", "IP Address is required.")
             return
 
+        self.reboot_reconnect_timer.stop()
+        self.reboot_reconnect_attempts = 0
         self.set_connection_status("Status: Connecting...")
+        self.manual_connect_worker = ManualConnectWorker(
+            host, username, password, use_ssh_agent, look_for_ssh_keys, self,
+        )
+        self.manual_connect_worker.finished.connect(self.finish_manual_connection)
+        self.connection_tab.begin_connection_attempt()
+        self.manual_connect_worker.start()
 
-        try:
-            success = self.connection.connect(
-                host,
-                username,
-                password,
-                use_ssh_agent=use_ssh_agent,
-                look_for_ssh_keys=look_for_ssh_keys,
-            )
-        except Exception as e:
-            success = False
-            error_message = str(e)
-        else:
-            error_message = "Unable to connect to MiSTer."
-
-        if not success:
+    def finish_manual_connection(self):
+        worker = self.manual_connect_worker
+        if worker is None:
+            return
+        self.manual_connect_worker = None
+        worker.deleteLater()
+        if not worker.success:
+            self.connection_tab.save_after_next_connect = False
             self._connected_session_active = False
             self.set_connection_status("Status: Disconnected")
             self.connection_tab.apply_disconnected_state()
             self.update_all_tab_states(lightweight=True)
-            QMessageBox.warning(self, "Connection Failed", error_message)
+            QMessageBox.warning(self, "Connection Failed", worker.error_message)
             return
+        # Maintain the shared MiSTerConnection object used by every page;
+        # adopt only the worker's successfully negotiated SSH session.
+        self.connection.disconnect()
+        self.connection.host = worker.session.host
+        self.connection.username = worker.session.username
+        self.connection.password = worker.session.password
+        self.connection.client = worker.session.client
+        self.connection.connected = worker.session.connected
+        worker.session.client = None
+        worker.session.connected = False
 
         selected_name = self.connection_tab.get_selected_profile_name()
         if selected_name:
@@ -1876,7 +1969,7 @@ class MainWindow(QMainWindow):
             save_config(self.config_data)
 
         self._connected_session_active = True
-        self.set_connection_status(f"Status: Connected to {host}")
+        self.set_connection_status(f"Status: Connected to {worker.host}")
         self.connection_tab.apply_connected_state()
         self.apply_app_mode_state()
         self.update_all_tab_states(lightweight=True)

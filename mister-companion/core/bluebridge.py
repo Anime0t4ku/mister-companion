@@ -21,14 +21,33 @@ def supports_dualsense(firmware):
         return False
 
 
+PS3_OUTPUT_MODE = 8
+
+
+def supports_ps3_output(data):
+    if not bluebridge_feature(data, 'output_selection'):
+        return False
+    try:
+        return version_key(data.get('firmware')) >= version_key('2.3.0')
+    except ValueError:
+        return False
+
+
 OUTPUT_NAMES = {
     1: 'MiSTer', 2: 'X-Input (BlueBridge)', 3: 'Generic HID',
     4: 'Nintendo Switch', 5: 'Xbox 360', 6: 'DualSense',
-    7: 'X-Input (X360)',
+    7: 'X-Input (X360)', PS3_OUTPUT_MODE: 'PS3 (DualShock 3)',
 }
 USB_MANAGEMENT_WARNING = (
     'On some devices, this mode may lose the USB serial connection, so BlueBridge '
     'management will be unavailable. Hold BOOTSEL for 5 seconds to disconnect all '
+    'controllers and return to MiSTer mode. Saved output overrides are preserved '
+    'and apply again when the controller reconnects. Continue?'
+)
+
+PS3_MANAGEMENT_WARNING = (
+    'PS3 (DualShock 3) output disables USB management and uses a single controller. Configure and pair the '
+    'adapter before switching. Hold BOOTSEL for 5 seconds to disconnect all '
     'controllers and return to MiSTer mode. Saved output overrides are preserved '
     'and apply again when the controller reconnects. Continue?'
 )
@@ -44,13 +63,15 @@ def validate_output_mode(manager, mode):
         raise ValueError('X-Input (X360) requires BlueBridge firmware v2.0.0 or later.')
     if mode == 6 and not supports_dualsense(hello.get('firmware')):
         raise ValueError('DualSense requires BlueBridge firmware v1.1.0 or later.')
+    if mode == PS3_OUTPUT_MODE and not supports_ps3_output(hello):
+        raise ValueError('PS3 (DualShock 3) requires BlueBridge Full firmware v2.3.0 or later.')
     return mode
 
 
 def save_controller_output(manager, payload):
     if not isinstance(payload, dict):
         raise ValueError('Invalid controller output settings')
-    for key, maximum in (('index', 7), ('id', 4294967295), ('mode', 7)):
+    for key, maximum in (('index', 7), ('id', 4294967295), ('mode', PS3_OUTPUT_MODE)):
         value = payload.get(key)
         if type(value) is not int or not 0 <= value <= maximum:
             raise ValueError('Invalid controller output ' + key)
@@ -296,7 +317,7 @@ class BlueBridgeService:
         route, _, query = path.partition('?')
         if self.host:
             response = requests.request('POST' if payload is not None or data is not None else 'GET', f'http://{self.host}:{REMOTE_DAEMON_PORT}/api/bluebridge/{path}', headers={'X-BlueBridge-Adapter': self.adapter_id, 'Content-Type': 'application/octet-stream' if data is not None else 'application/json'}, json=payload if data is None else None, data=data, timeout=150 if route.startswith('firmware/') else 20)
-            if route in ('touch-mouse', 'ds4-mouse', 'lightbar/palette', 'lightbar/controller', 'controllers/output', 'controllers/model') and response.status_code == 400:
+            if route in ('touch-mouse', 'ds4-mouse', 'lightbar/palette', 'lightbar/controller', 'controllers/output', 'controllers/model', 'output') and response.status_code == 400:
                 raise RuntimeError(response.json().get('message') or 'BlueBridge settings could not be saved')
             response.raise_for_status()
             result = response.json()
@@ -306,9 +327,11 @@ class BlueBridgeService:
                     minimum = '4.6.0' if is_bluebridge_lite(result['status']) else '4.5.0'
                     result['status']['safe_firmware_updates'] = daemon_version >= version_key(minimum)
                     result['status']['controller_model_management'] = daemon_version >= version_key('4.6.0')
+                    result['status']['ps3_output_management'] = daemon_version >= version_key('4.7.0')
                 except ValueError:
                     result['status']['safe_firmware_updates'] = False
                     result['status']['controller_model_management'] = False
+                    result['status']['ps3_output_management'] = False
             if result.get('ok') is False:
                 raise RuntimeError(result.get('message', 'BlueBridge request failed'))
             return result

@@ -2,15 +2,29 @@ import json
 import time
 import hashlib
 from pathlib import Path
-from PyQt6.QtCore import Qt, QThread, QTimer, pyqtSignal
+from PyQt6.QtCore import QEvent, Qt, QThread, QTimer, pyqtSignal
 from PyQt6.QtGui import QColor
-from PyQt6.QtWidgets import QColorDialog, QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton, QComboBox, QTabWidget, QFormLayout, QLineEdit, QSpinBox, QCheckBox, QScrollArea, QFileDialog, QMessageBox, QInputDialog, QDialog, QGridLayout, QGroupBox, QSizePolicy, QProgressBar, QPlainTextEdit
-from core.bluebridge import BlueBridgeService, boot_volumes, flash_volume, supports_dualsense, OUTPUT_NAMES, USB_MANAGEMENT_WARNING
+from PyQt6.QtWidgets import QColorDialog, QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton, QComboBox, QTabWidget, QFormLayout, QLineEdit, QSpinBox, QCheckBox, QScrollArea, QFileDialog, QMessageBox, QInputDialog, QDialog, QGridLayout, QGroupBox, QSizePolicy, QProgressBar, QPlainTextEdit, QFrame
+from core.bluebridge import BlueBridgeService, boot_volumes, flash_volume, supports_dualsense, supports_ps3_output, OUTPUT_NAMES, PS3_OUTPUT_MODE, PS3_MANAGEMENT_WARNING, USB_MANAGEMENT_WARNING
 from core.bluebridge_protocol import _uf2_info
 from core.bluebridge_models import bluebridge_display_identity as bluebridge_identity, bluebridge_feature, is_bluebridge_lite
 from core.bluebridge_devices import read_boot_target, same_boot_target
 from core.bluebridge_releases import bluebridge_release, download_bluebridge_release, version_key
 from ui.tab_header import create_tab_header
+from ui.bluebridge_sections import AdaptiveCards, AdaptiveRow, ButtonFlow, ManagementPages
+
+
+class BlueBridgeComboBox(QComboBox):
+    """Keep wheel scrolling on the page until the options list is opened."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+
+    def wheelEvent(self, event):
+        # The popup's item view handles its own wheel events. On the combo
+        # itself, let the nearest enclosing scroll area handle the wheel.
+        event.ignore()
 
 
 class BlueBridgeWorker(QThread):
@@ -86,6 +100,24 @@ class BlueBridgeTab(QWidget):
                 background: transparent;
                 border: none;
             }
+            QWidget#BlueBridgePage QGroupBox#BlueBridgeCompactCard {
+                padding: 5px;
+            }
+            QWidget#BlueBridgePage QGroupBox#BlueBridgeInlineGroup {
+                border: none;
+                background: transparent;
+                padding: 0px;
+            }
+            QWidget#BlueBridgePage QGroupBox#BlueBridgeInlineGroup::title {
+                left: 0px;
+                padding: 0px;
+            }
+            QWidget#BlueBridgePage QLabel#BlueBridgeSectionTitle {
+                font-weight: 700;
+            }
+            QWidget#BlueBridgePage QLabel#BlueBridgeHint {
+                color: palette(text);
+            }
             QWidget#BlueBridgePage QGroupBox::title {
                 background: transparent;
             }
@@ -118,7 +150,7 @@ class BlueBridgeTab(QWidget):
         ''')
         outer = QVBoxLayout(self)
         outer.setContentsMargins(18, 18, 18, 18)
-        outer.setSpacing(14)
+        outer.setSpacing(8)
         header = create_tab_header(parent, 'MC BlueBridge', 'bluebridge')
         header.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Maximum)
         outer.addWidget(header)
@@ -127,36 +159,41 @@ class BlueBridgeTab(QWidget):
         self.connection_bar.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Maximum)
         row = QHBoxLayout(self.connection_bar)
         row.setContentsMargins(0, 0, 0, 0)
-        self.mode = QComboBox()
+        self.mode = BlueBridgeComboBox()
         self.mode.addItems(['Choose connection', 'Remote', 'USB', 'Install / Recover'])
+        self.mode.setAccessibleName("Management connection")
+        self.mode.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Fixed)
         row.addWidget(self.mode)
-        self.adapters = QComboBox()
+        self.adapters = BlueBridgeComboBox()
+        self.adapters.setAccessibleName("BlueBridge adapter")
+        self.compact_combo(self.adapters, 16)
         row.addWidget(self.adapters, 1)
         self.adapters.hide()
-        row.addStretch(1)
+        row.addStretch(0)
         self.refresh_button = QPushButton('Refresh')
+        self.refresh_button.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
         row.addWidget(self.refresh_button)
         outer.addWidget(self.connection_bar)
         self.connection_bar.hide()
         self.message = QLabel('Manage an adapter through Remote or USB, or install Full on Pico 2 W or Lite on Pico W.')
         self.message.setWordWrap(True)
         self.message.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Maximum)
-        outer.addWidget(self.message)
         self.device_indicator = QLabel()
-        self.device_indicator.setWordWrap(True)
+        self.device_indicator.setWordWrap(False)
+        self.device_indicator.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Preferred)
         self.device_indicator.setStyleSheet('font-weight: 700; color: palette(highlight);')
         self.device_indicator.hide()
-        outer.addWidget(self.device_indicator)
+        status_strip = AdaptiveRow(min_width=620)
+        status_strip.addWidget(self.device_indicator)
+        status_strip.addWidget(self.message, 1)
+        outer.addWidget(status_strip)
         self.capture_cancel_button = QPushButton('Cancel Input Capture')
         self.capture_cancel_button.clicked.connect(self.cancel_capture)
         self.capture_cancel_button.hide()
         outer.addWidget(self.capture_cancel_button)
-        self.chooser = QWidget()
+        self.chooser = AdaptiveCards(min_card_width=275, max_columns=3, spacing=12)
         self.chooser.setObjectName('BlueBridgeChooser')
         self.chooser.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Maximum)
-        choices = QHBoxLayout(self.chooser)
-        choices.setContentsMargins(0, 0, 0, 0)
-        choices.setSpacing(14)
         self.choice_buttons = []
         for mode, title, description, action in [
             (1, 'Remote', 'Manage an MC BlueBridge adapter connected to your MiSTer through Companion Remote.', 'Use Remote'),
@@ -170,20 +207,25 @@ class BlueBridgeTab(QWidget):
             card_layout.setSpacing(14)
             description_label = QLabel(description)
             description_label.setWordWrap(True)
-            description_label.setMinimumHeight(64)
+            description_label.setMinimumHeight(42)
             card_layout.addWidget(description_label)
             button = QPushButton(action)
             button.clicked.connect(lambda _, index=mode: self.mode.setCurrentIndex(index))
             card_layout.addWidget(button)
             self.choice_buttons.append(button)
-            choices.addWidget(card, 1)
-        outer.addWidget(self.chooser)
+            self.chooser.add_card(card)
+        outer.addWidget(self.chooser, 0, Qt.AlignmentFlag.AlignTop)
         self.daemon_panel = QWidget()
         self.daemon_panel.setObjectName('BlueBridgeSurface')
         self.daemon_panel.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Maximum)
-        dr = QHBoxLayout(self.daemon_panel)
+        daemon_layout = QVBoxLayout(self.daemon_panel)
+        daemon_layout.setContentsMargins(0, 0, 0, 0)
+        daemon_layout.setSpacing(4)
         self.daemon_status = QLabel()
-        dr.addWidget(self.daemon_status, 1)
+        self.daemon_status.setWordWrap(True)
+        daemon_layout.addWidget(self.daemon_status)
+        actions, dr = self.action_bar()
+        daemon_layout.addWidget(actions)
         self.daemon_buttons = []
         for title, command in [('Install / Update', 'install'), ('Start / Stop', 'start-stop'), ('Start on boot', 'toggle-boot'), ('Uninstall', 'uninstall')]:
             button = QPushButton(title)
@@ -192,14 +234,13 @@ class BlueBridgeTab(QWidget):
             self.daemon_buttons.append(button)
         outer.addWidget(self.daemon_panel)
         self.daemon_panel.hide()
-        self.pages = QTabWidget()
-        self.pages.tabBar().hide()
+        self.pages = ManagementPages()
         outer.addWidget(self.pages, 1)
         self.build_management()
         self.build_installer(outer)
         self.pages.hide()
         self.installer.hide()
-        outer.addStretch()
+        outer.addStretch(0)
         self.mode.currentIndexChanged.connect(self.change_mode)
         self.adapters.currentIndexChanged.connect(self.select_adapter)
         self.refresh_button.clicked.connect(self.refresh)
@@ -213,6 +254,8 @@ class BlueBridgeTab(QWidget):
         self.diagnostics_timer = QTimer(self)
         self.diagnostics_timer.setInterval(2000)
         self.diagnostics_timer.timeout.connect(self.poll_diagnostics)
+        self.pages.currentChanged.connect(self.management_page_changed)
+        self.pages.installEventFilter(self)
 
     def run(self, work, done=None, quiet=False):
         if self.closing:
@@ -289,22 +332,77 @@ class BlueBridgeTab(QWidget):
         if self.tester:
             self.stop_tester()
 
-    def button(self, row, title, callback):
+    def button(self, row, title, callback, primary=False):
         button = QPushButton(title)
         button.clicked.connect(lambda _: callback())
-        if title == 'Back':
-            button.setStyleSheet('QPushButton { background-color: #493268; color: #ffffff; border: 1px solid #c4a7ff; } QPushButton:hover { background-color: #5a3e80; }')
+        if primary:
+            button.setObjectName('PrimaryAction')
         row.addWidget(button)
         return button
 
-    def page(self, name, tabs=None):
+    def action_bar(self):
+        widget = QWidget()
+        widget.setObjectName('BlueBridgeSurface')
+        policy = QSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
+        policy.setHeightForWidth(True)
+        widget.setSizePolicy(policy)
+        return widget, ButtonFlow(widget)
+
+    def compact_combo(self, combo, characters=18):
+        # Long option names should not force a large minimum window width.
+        combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        combo.setMinimumContentsLength(characters)
+        combo.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        combo.currentTextChanged.connect(lambda value, control=combo: control.setToolTip(value.strip()))
+        combo.setToolTip(combo.currentText().strip())
+        return combo
+
+    def compact_card(self, title):
+        card = QGroupBox(title)
+        card.setObjectName('BlueBridgeCompactCard')
+        return card
+
+    def hint(self, text, full_text=None):
+        label = QLabel(text)
+        label.setObjectName('BlueBridgeHint')
+        label.setWordWrap(True)
+        if full_text:
+            label.setToolTip(full_text)
+        return label
+
+    def form(self, parent=None):
+        form = QFormLayout(parent) if parent is not None else QFormLayout()
+        form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
+        form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.ExpandingFieldsGrow)
+        if parent is None:
+            form.setContentsMargins(0, 0, 0, 0)
+        form.setSpacing(6)
+        return form
+
+    def page_header(self, layout, title, description=None):
+        header = QHBoxLayout()
+        label = QLabel(title)
+        label.setObjectName('BlueBridgeSectionTitle')
+        header.addWidget(label, 1)
+        self.button(header, 'Back', lambda: self.pages.setCurrentIndex(0))
+        layout.addLayout(header)
+        if description:
+            layout.addWidget(self.hint(description))
+
+    def page(self, name, tabs=None, scrollable=True):
         widget = QWidget()
         widget.setObjectName('BlueBridgeSurface')
         layout = QVBoxLayout(widget)
-        scroll = QScrollArea()
-        scroll.setWidgetResizable(True)
-        scroll.setWidget(widget)
-        (tabs if tabs is not None else self.pages).addTab(scroll, name)
+        layout.setContentsMargins(3, 3, 3, 3)
+        layout.setSpacing(8)
+        section = widget
+        if scrollable:
+            scroll = QScrollArea()
+            scroll.setFrameShape(QFrame.Shape.NoFrame)
+            scroll.setWidgetResizable(True)
+            scroll.setWidget(widget)
+            section = scroll
+        (tabs if tabs is not None else self.pages).addTab(section, name)
         return layout
 
     def form_control(self, form, title, key, kind='spin', low=0, high=100):
@@ -320,32 +418,50 @@ class BlueBridgeTab(QWidget):
         return control
 
     def build_management(self):
-        overview = self.page('Overview')
-        self.controller_mode_panel = QGroupBox('Controller mode')
+        overview = self.page('Overview', scrollable=False)
+        adapter_status = self.compact_card('Adapter')
+        adapter_status.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Maximum)
+        adapter_status_layout = QVBoxLayout(adapter_status)
+        adapter_status_layout.setSpacing(4)
+        overview_header = AdaptiveRow(min_width=620)
+        self.summary = QLabel()
+        self.summary.setWordWrap(True)
+        self.summary.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
+        self.summary.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        overview_header.addWidget(self.summary, 1)
+        settings = QWidget()
+        settings_layout = QVBoxLayout(settings)
+        settings_layout.setContentsMargins(0, 0, 0, 0)
+        settings_layout.setSpacing(4)
+        self.controller_mode_panel = QWidget()
         mode_layout = QVBoxLayout(self.controller_mode_panel)
-        self.controller_mode = QComboBox()
+        mode_layout.setContentsMargins(0, 0, 0, 0)
+        mode_layout.setSpacing(4)
+        self.controller_mode = BlueBridgeComboBox()
         self.controller_mode.addItem('Single controller', False)
         self.controller_mode.addItem('Multi-controller (MiSTer only)', True)
         self.controller_mode.activated.connect(self.change_controller_mode)
-        mode_layout.addWidget(self.controller_mode)
-        note = QLabel('Multi mode supports up to two controllers with profiles, mappings and rumble. Turbo and macros are disabled. May increase input latency. Changing mode restarts the adapter.')
-        note.setWordWrap(True)
+        mode_row = QHBoxLayout()
+        mode_row.addWidget(QLabel('Controller mode'))
+        mode_row.addWidget(self.compact_combo(self.controller_mode, 16), 1)
+        mode_layout.addLayout(mode_row)
+        note = self.hint('Multi: 2 controllers, no turbo/macros. May increase latency; changing mode restarts.',
+                         'Multi mode supports up to two controllers with profiles, mappings and rumble. Turbo and macros are disabled. May increase input latency. Changing mode restarts the adapter.')
         mode_layout.addWidget(note)
-        self.live_controller = QComboBox()
+        self.live_controller = BlueBridgeComboBox()
         self.live_controller.activated.connect(self.select_live_controller)
-        mode_layout.addWidget(self.live_controller)
-        overview.addWidget(self.controller_mode_panel)
+        live_row = QHBoxLayout()
+        self.live_controller_label = QLabel('Active controller')
+        live_row.addWidget(self.live_controller_label)
+        live_row.addWidget(self.compact_combo(self.live_controller, 16), 1)
+        mode_layout.addLayout(live_row)
         self.controller_mode_panel.hide()
-        self.summary = QLabel()
-        self.summary.setWordWrap(True)
-        overview_header = QHBoxLayout()
-        overview_header.addWidget(self.summary, 1, Qt.AlignmentFlag.AlignTop)
         self.output_widget = QWidget()
         self.output_widget.setObjectName('BlueBridgeOutputGroup')
         output_row = QHBoxLayout(self.output_widget)
         output_row.setContentsMargins(0, 0, 0, 0)
         output_row.addWidget(QLabel('USB output'))
-        self.output = QComboBox()
+        self.output = BlueBridgeComboBox()
         output_groups = (
             ('MiSTer', ((1, 'MiSTer'),)),
             ('Computer', ((2, 'X-Input (BlueBridge)'), (7, 'X-Input (X360)'), (3, 'Generic HID'), (6, 'DualSense'))),
@@ -365,104 +481,126 @@ class BlueBridgeTab(QWidget):
         self.dualsense_option = self.output.model().item(self.output.findData(6))
         self.dualsense_option.setEnabled(False)
         self.output.setCurrentIndex(self.output.findData(1))
-        self.output.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToContents)
-        self.output.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
-        output_row.addWidget(self.output)
-        overview_header.addWidget(self.output_widget, 0, Qt.AlignmentFlag.AlignTop)
+        self.compact_combo(self.output, 18)
+        output_row.addWidget(self.output, 1)
+        settings_layout.addWidget(self.output_widget)
         self.fixed_output_label = QLabel('USB output: MiSTer')
         self.fixed_output_label.setObjectName('BlueBridgeFixedOutput')
         self.fixed_output_label.hide()
-        overview_header.addWidget(self.fixed_output_label, 0, Qt.AlignmentFlag.AlignTop)
+        settings_layout.addWidget(self.fixed_output_label)
+        settings_layout.addWidget(self.controller_mode_panel)
+        overview_header.addWidget(settings, 1)
+        adapter_status_layout.addWidget(overview_header)
+        overview.addWidget(adapter_status)
         self.output.activated.connect(self.change_output)
-        overview.addLayout(overview_header)
-        row = QHBoxLayout()
-        self.pair_button = self.button(row, 'Start Pairing', lambda: self.command('pair', {'start': not self.status_data.get('pairing')}))
+        actions, row = self.action_bar()
+        self.pair_button = self.button(row, 'Start Pairing', lambda: self.command('pair', {'start': not self.status_data.get('pairing')}), primary=True)
         self.button(row, 'Paired Controllers', self.show_paired)
         self.button(row, 'Blocked Devices', self.show_blocked)
         self.disconnect_button = self.button(row, 'Disconnect', self.disconnect_controller)
         self.tester_button = self.button(row, 'Controller Tester', self.open_tester)
         self.button(row, 'Firmware', lambda: self.pages.setCurrentIndex(3))
-        overview.addLayout(row)
-        self.controllers = QComboBox(self)
+        overview.addWidget(actions)
+        self.controllers = BlueBridgeComboBox(self)
         self.controllers.hide()
-        self.profile_panel = QGroupBox('Profiles')
+        self.profile_panel = self.compact_card('Profiles')
         profile_layout = QVBoxLayout(self.profile_panel)
+        profile_layout.setSpacing(6)
         self.profile_state = QLabel()
+        self.profile_state.setWordWrap(True)
         profile_header = QHBoxLayout()
         profile_header.addWidget(self.profile_state, 1)
         self.close_controller_button = self.button(profile_header, 'Close Controller', self.close_managed_controller)
         self.close_controller_button.hide()
         profile_layout.addLayout(profile_header)
+        self.profile_settings = AdaptiveRow(min_width=620)
         self.controller_model_group = QGroupBox('Controller Model')
+        self.controller_model_group.setObjectName('BlueBridgeInlineGroup')
         model_layout = QVBoxLayout(self.controller_model_group)
-        note = QLabel('Automatic keeps the default mapping. Select a preset to use a different controller layout. Saving a changed preset disconnects this controller. Turn it back on to apply the change.')
-        note.setWordWrap(True)
-        model_layout.addWidget(note)
+        note = self.hint('Saving a different preset disconnects the controller. Turn it back on to apply.',
+                         'Automatic keeps the default mapping. Select a preset to use a different controller layout. Saving a changed preset disconnects this controller. Turn it back on to apply the change.')
+        model_layout.setContentsMargins(0, 0, 0, 0)
+        model_layout.setSpacing(3)
         model_row = QHBoxLayout()
-        self.controller_model = QComboBox()
+        self.controller_model = BlueBridgeComboBox()
         self.controller_model.addItem('Automatic', 0)
         self.controller_model.addItem('Brawler64 NSO Edition', 1)
-        model_row.addWidget(self.controller_model, 1)
+        model_row.addWidget(self.compact_combo(self.controller_model, 16), 1)
         self.controller_model_save = self.button(model_row, 'Save model', self.save_controller_model)
         model_layout.addLayout(model_row)
-        profile_layout.addWidget(self.controller_model_group)
+        model_layout.addWidget(note)
+        self.profile_settings.addWidget(self.controller_model_group, 1)
         self.controller_model_group.hide()
         self.controller_model_target = None
         self.controller_model_saved = 0
 
         self.output_override_group = QGroupBox('Controller USB output override')
+        self.output_override_group.setObjectName('BlueBridgeInlineGroup')
         override_layout = QVBoxLayout(self.output_override_group)
-        override_note = QLabel('Apply this output when this controller connects. Default uses the adapter output. Only MiSTer supports multiple controllers; other overrides use this controller alone. Saving applies on the next connection.')
-        override_note.setWordWrap(True)
-        override_layout.addWidget(override_note)
+        override_note = self.hint('Applies on the next connection. Only MiSTer supports multiple controllers.',
+                                  'Apply this output when this controller connects. Default uses the adapter output. Only MiSTer supports multiple controllers; other overrides use this controller alone. Saving applies on the next connection.')
+        override_layout.setContentsMargins(0, 0, 0, 0)
+        override_layout.setSpacing(3)
         override_row = QHBoxLayout()
-        self.output_override = QComboBox()
+        self.output_override = BlueBridgeComboBox()
         self.output_override.addItem('Default (adapter output)', 0)
         add_output_choices(self.output_override)
-        override_row.addWidget(self.output_override, 1)
+        override_row.addWidget(self.compact_combo(self.output_override, 16), 1)
         self.button(override_row, 'Save override', self.save_output_override)
         override_layout.addLayout(override_row)
-        profile_layout.addWidget(self.output_override_group)
+        override_layout.addWidget(override_note)
+        self.profile_settings.addWidget(self.output_override_group, 1)
+        profile_layout.addWidget(self.profile_settings)
         self.output_override_group.hide()
+        self.profile_settings.hide()
         self.output_override_target = None
         self.output_override_saved = 0
-        self.profiles = QComboBox()
-        profile_layout.addWidget(self.profiles)
+        profile_toolbar = AdaptiveRow(min_width=600)
+        picker = QWidget()
+        picker_layout = QHBoxLayout(picker)
+        picker_layout.setContentsMargins(0, 0, 0, 0)
+        picker_layout.addWidget(QLabel('Profile'))
+        self.profiles = BlueBridgeComboBox()
+        picker_layout.addWidget(self.compact_combo(self.profiles, 12), 1)
         self.profiles.activated.connect(self.load_profile)
-        row = QHBoxLayout()
+        profile_toolbar.addWidget(picker, 1)
+        actions, row = self.action_bar()
         self.profile_buttons = {}
         for title in ['Create', 'Duplicate', 'Activate', 'Delete']:
             self.profile_buttons[title] = self.button(row, title, lambda t=title: self.profile_action(t))
-        self.button(row, 'Save Profile', self.save_profile)
-        profile_layout.addLayout(row)
+        self.save_profile_button = self.button(row, 'Save Profile', self.save_profile, primary=True)
+        profile_toolbar.addWidget(actions)
+        profile_layout.addWidget(profile_toolbar)
         self.editor_tabs = QTabWidget()
-        self.editor_tabs.setMinimumHeight(460)
-        profile_layout.addWidget(self.editor_tabs)
-        overview.addWidget(self.profile_panel)
+        self.editor_tabs.setUsesScrollButtons(True)
+        self.editor_tabs.setElideMode(Qt.TextElideMode.ElideNone)
+        self.editor_tabs.setMinimumHeight(240)
+        profile_layout.addWidget(self.editor_tabs, 1)
+        overview.addWidget(self.profile_panel, 1)
         self.profile_panel.hide()
-        overview.addStretch()
+        overview.addStretch(0)
         mapping = self.page('Mapping', self.editor_tabs)
-        self.mapping_form = QFormLayout()
-        mapping.addLayout(self.mapping_form)
-        row = QHBoxLayout()
+        actions, row = self.action_bar()
         self.button(row, 'Reset Mapping', self.reset_mapping)
         self.source_capture_button = self.button(row, 'Press Controller Button', lambda: self.capture_input(lambda i: self.mapping[i].setFocus() if i in self.mapping else None))
-        mapping.addLayout(row)
+        mapping.addWidget(actions)
+        self.mapping_grid = AdaptiveCards(min_card_width=410, max_columns=2, spacing=8)
+        mapping.addWidget(self.mapping_grid)
         mapping.addStretch()
         analog = self.page('Analog', self.editor_tabs)
-        self.analog_form = QFormLayout()
+        self.analog_form = self.form()
         for title, key in [('Invert Left X','invert_x'),('Invert Left Y','invert_y'),('Invert Right X','invert_rx'),('Invert Right Y','invert_ry')]: self.form_control(self.analog_form, title, key, 'check')
         for title, key in [('Left stick deadzone (%)','deadzone_left'),('Right stick deadzone (%)','deadzone_right'),('Trigger deadzone (%)','trigger_deadzone')]: self.form_control(self.analog_form, title, key, high=50)
         analog.addLayout(self.analog_form)
         analog.addStretch()
         turbo = self.page('Turbo', self.editor_tabs)
-        self.turbo_form = QFormLayout()
+        self.turbo_form = self.form()
         self.form_control(self.turbo_form, 'Enable Turbo', 'turbo_enabled', 'check')
-        mode = QComboBox(); mode.addItems(['Button shortcut (modifier + target)', 'Dedicated button - press to toggle', 'Dedicated button - hold while using Turbo']); self.controls['turbo_control_mode'] = mode; self.turbo_form.addRow('How Turbo is controlled', mode)
+        mode = self.compact_combo(BlueBridgeComboBox(), 18); mode.addItems(['Button shortcut (modifier + target)', 'Dedicated button - press to toggle', 'Dedicated button - hold while using Turbo']); self.controls['turbo_control_mode'] = mode; self.turbo_form.addRow('How Turbo is controlled', mode)
         self.turbo_capture_buttons = []
         for title, key in [('Shortcut modifier', 'turbo_modifier'), ('Dedicated Turbo control', 'turbo_control_button')]:
-            combo = QComboBox(); self.controls[key] = combo
-            container = QWidget(); container.setObjectName('BlueBridgeSurface'); row = QHBoxLayout(container); row.setContentsMargins(0, 0, 0, 0); row.addWidget(combo)
+            combo = self.compact_combo(BlueBridgeComboBox(), 12); self.controls[key] = combo
+            container = QWidget(); container.setObjectName('BlueBridgeSurface'); row = QHBoxLayout(container); row.setContentsMargins(0, 0, 0, 0); row.addWidget(combo, 1)
             button = self.button(row, 'Press Button', lambda c=combo: self.capture_input(lambda i: c.setCurrentIndex(c.findData(i))))
             self.turbo_capture_buttons.append(button)
             self.turbo_form.addRow(title, container)
@@ -474,8 +612,9 @@ class BlueBridgeTab(QWidget):
         self.turbo_buttons = QWidget(); self.turbo_buttons.setObjectName('BlueBridgeSurface'); self.turbo_checks_layout = QGridLayout(self.turbo_buttons); turbo.addWidget(self.turbo_buttons)
         turbo.addStretch()
         macros = self.page('Macros', self.editor_tabs)
-        macros.addWidget(QLabel('Disabling a macro preserves its name, output buttons and assignment.'))
-        self.macro_layout = QVBoxLayout(); macros.addLayout(self.macro_layout); macros.addStretch()
+        macros.addWidget(self.hint('Disabling a macro preserves its name, output buttons and assignment.'))
+        self.macro_grid = AdaptiveCards(min_card_width=350, max_columns=2, spacing=10)
+        macros.addWidget(self.macro_grid); macros.addStretch()
         self.ds4_pointer_tab = self.page('Touchpad & Gyro', self.editor_tabs)
         self.ds4_lightbar_tab = self.page('Lightbar', self.editor_tabs)
         self.ds4_tab_indices = (self.editor_tabs.count() - 2, self.editor_tabs.count() - 1)
@@ -492,64 +631,113 @@ class BlueBridgeTab(QWidget):
         self.hide_ds4_tabs()
         advanced = self.page('Advanced', self.editor_tabs)
         self.profile_name = QLineEdit(); self.profile_name.setMaxLength(23)
-        form = QFormLayout(); form.addRow('Profile name', self.profile_name); advanced.addLayout(form)
+        form = self.form(); form.addRow('Profile name', self.profile_name); advanced.addLayout(form)
         self.profile_feature_note = QLabel(); self.profile_feature_note.setWordWrap(True); advanced.addWidget(self.profile_feature_note)
         self.identity = QLabel(); self.identity.setWordWrap(True); advanced.addWidget(self.identity)
-        self.mapping_identity = QComboBox(); advanced.addWidget(self.mapping_identity); advanced.addStretch()
+        self.mapping_identity = self.compact_combo(BlueBridgeComboBox(), 18); advanced.addWidget(self.mapping_identity); advanced.addStretch()
         paired = self.page('Paired Controllers')
-        row = QHBoxLayout(); row.addWidget(QLabel('Manage paired controllers and stored profiles, even while offline.'), 1); self.button(row, 'Back', lambda: self.pages.setCurrentIndex(0)); paired.addLayout(row)
+        self.page_header(paired, 'Paired Controllers', 'Manage paired controllers and stored profiles, even while offline.')
         self.controller_search = QLineEdit(); self.controller_search.setPlaceholderText('Search paired controllers'); self.controller_search.textChanged.connect(self.render_paired); paired.addWidget(self.controller_search)
         self.paired_count = QLabel(); paired.addWidget(self.paired_count)
         self.paired_rows = QVBoxLayout(); paired.addLayout(self.paired_rows); paired.addStretch()
         blocked = self.page('Blocked Devices')
-        row = QHBoxLayout(); row.addWidget(QLabel('Devices in this list are rejected before they can pair or use a controller slot.'), 1); self.button(row, 'Back', lambda: self.pages.setCurrentIndex(0)); blocked.addLayout(row)
+        self.page_header(blocked, 'Blocked Devices', 'Devices in this list are rejected before they can pair or use a controller slot.')
         self.blocked_count = QLabel(); blocked.addWidget(self.blocked_count)
         self.blocked_rows = QVBoxLayout(); blocked.addLayout(self.blocked_rows); blocked.addStretch()
         firmware = self.page('Firmware & Configuration')
-        row = QHBoxLayout(); row.addWidget(QLabel('Firmware & Configuration'), 1); self.button(row, 'Back', lambda: self.pages.setCurrentIndex(0)); firmware.addLayout(row)
-        adapter_card = QGroupBox('Adapter')
+        self.page_header(firmware, 'Firmware & Configuration')
+        adapter_card = self.compact_card('Adapter')
         adapter_layout = QVBoxLayout(adapter_card)
-        self.firmware_label = QLabel(); adapter_layout.addWidget(self.firmware_label)
-        self.adapter_name_label = QLabel(); adapter_layout.addWidget(self.adapter_name_label)
-        row = QHBoxLayout(); self.adapter_rename_button = self.button(row, 'Rename Adapter', self.rename_adapter); self.adapter_reset_button = self.button(row, 'Reset Adapter Name', lambda: self.command('adapter/rename', {'name': ''})); adapter_layout.addLayout(row)
+        self.firmware_label = self.hint(''); adapter_layout.addWidget(self.firmware_label)
+        self.adapter_name_label = self.hint(''); adapter_layout.addWidget(self.adapter_name_label)
+        actions, row = self.action_bar()
+        self.adapter_rename_button = self.button(row, 'Rename Adapter', self.rename_adapter)
+        self.adapter_reset_button = self.button(row, 'Reset Adapter Name', lambda: self.command('adapter/rename', {'name': ''}))
+        adapter_layout.addWidget(actions)
         firmware.addWidget(adapter_card)
-        self.github_widget = QGroupBox('Online Update')
+        update_cards = AdaptiveCards(min_card_width=350, max_columns=2, spacing=10)
+        self.github_widget = self.compact_card('Online Update')
         gl = QVBoxLayout(self.github_widget)
         self.latest_label = QLabel('Check GitHub for an available firmware update.')
         self.latest_label.setWordWrap(True); gl.addWidget(self.latest_label)
-        row = QHBoxLayout()
+        actions, row = self.action_bar()
         self.check_update_button = self.button(row, 'Check for Updates', self.check_firmware_release)
         self.check_update_button.setEnabled(False)
         self.download_button = self.button(row, 'Download & Update', lambda: self.update_firmware(True))
-        self.download_button.setEnabled(False); gl.addLayout(row); firmware.addWidget(self.github_widget)
-        manual = QGroupBox('Manual Update'); manual_layout = QVBoxLayout(manual)
-        note = QLabel('Install firmware from a local MC BlueBridge UF2 file.'); manual_layout.addWidget(note)
-        row = QHBoxLayout(); self.button(row, 'Choose UF2 File', lambda: self.update_firmware(False)); self.firmware_flash_button = self.button(row, 'Install Selected Firmware', self.install_staged_firmware); self.firmware_flash_button.setEnabled(False); manual_layout.addLayout(row)
+        self.download_button.setEnabled(False); gl.addWidget(actions); update_cards.add_card(self.github_widget)
+        manual = self.compact_card('Manual Update'); manual_layout = QVBoxLayout(manual)
+        manual_layout.addWidget(self.hint('Install firmware from a local MC BlueBridge UF2 file.'))
+        actions, row = self.action_bar()
+        self.button(row, 'Choose UF2 File', lambda: self.update_firmware(False))
+        self.firmware_flash_button = self.button(row, 'Install Selected Firmware', self.install_staged_firmware)
+        self.firmware_flash_button.setEnabled(False)
+        manual_layout.addWidget(actions)
         self.firmware_preview = QLabel('Choose a local UF2 file to see its version before installing.'); self.firmware_preview.setWordWrap(True); manual_layout.addWidget(self.firmware_preview)
-        firmware.addWidget(manual)
-        row = QHBoxLayout(); row.addWidget(QLabel('Configuration after either update:'))
-        self.configuration = QComboBox(); self.configuration.addItem('Preserve Configuration (recommended)', 'preserve'); self.configuration.addItem('Reset Configuration', 'reset'); row.addWidget(self.configuration); firmware.addLayout(row)
-        self.firmware_progress_label = QLabel(); self.firmware_progress_label.setWordWrap(True); firmware.addWidget(self.firmware_progress_label)
+        update_cards.add_card(manual)
+        firmware.addWidget(update_cards)
+        options = self.compact_card('Configuration after either update')
+        options_layout = QVBoxLayout(options)
+        self.configuration = self.compact_combo(BlueBridgeComboBox(), 20)
+        self.configuration.addItem('Preserve Configuration (recommended)', 'preserve')
+        self.configuration.addItem('Reset Configuration', 'reset')
+        options_layout.addWidget(self.configuration); firmware.addWidget(options)
+        self.firmware_progress_label = QLabel(); self.firmware_progress_label.setWordWrap(True); self.firmware_progress_label.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Maximum); firmware.addWidget(self.firmware_progress_label)
         self.firmware_progress = QProgressBar(); self.firmware_progress.hide(); firmware.addWidget(self.firmware_progress)
-        row = QHBoxLayout(); self.button(row, 'Export Configuration', self.export_config); self.button(row, 'Import Configuration', self.import_config); self.button(row, 'Reset Configuration', self.reset_config); firmware.addLayout(row)
+        config_card = self.compact_card('Configuration')
+        config_layout = QVBoxLayout(config_card)
+        actions, row = self.action_bar()
+        self.button(row, 'Export Configuration', self.export_config)
+        self.button(row, 'Import Configuration', self.import_config)
+        self.button(row, 'Reset Configuration', self.reset_config)
+        config_layout.addWidget(actions)
+        firmware.addWidget(config_card)
         self.diagnostics_toggle = QPushButton('Diagnostics ▸'); self.diagnostics_toggle.setCheckable(True); firmware.addWidget(self.diagnostics_toggle)
-        self.diagnostics_content = QWidget(); diagnostic_layout = QVBoxLayout(self.diagnostics_content); firmware.addWidget(self.diagnostics_content); self.diagnostics_content.hide()
-        note = QLabel('Capture connection history for troubleshooting. Extra polling runs only during capture.'); note.setWordWrap(True); diagnostic_layout.addWidget(note)
-        row = QHBoxLayout(); self.diagnostics_start = self.button(row, 'Start capture', lambda: self.diagnostic_action(True)); self.diagnostics_stop = self.button(row, 'Stop capture', lambda: self.diagnostic_action(False)); self.diagnostics_save = self.button(row, 'Download diagnostics', self.export_diagnostics); diagnostic_layout.addLayout(row)
+        self.diagnostics_content = self.compact_card('Connection capture'); diagnostic_layout = QVBoxLayout(self.diagnostics_content); firmware.addWidget(self.diagnostics_content); self.diagnostics_content.hide()
+        diagnostic_layout.addWidget(self.hint('Capture connection history for troubleshooting. Leaving this section does not stop an active capture.'))
+        actions, row = self.action_bar()
+        self.diagnostics_start = self.button(row, 'Start capture', lambda: self.diagnostic_action(True))
+        self.diagnostics_stop = self.button(row, 'Stop capture', lambda: self.diagnostic_action(False))
+        self.diagnostics_save = self.button(row, 'Download diagnostics', self.export_diagnostics)
+        diagnostic_layout.addWidget(actions)
         self.diagnostics_stop.setEnabled(False)
         self.diagnostics_status = QLabel('Capture stopped'); self.diagnostics_status.setWordWrap(True); diagnostic_layout.addWidget(self.diagnostics_status)
         details = QPushButton('Connection details'); details.setCheckable(True); diagnostic_layout.addWidget(details)
         self.diagnostics_details = QPlainTextEdit(); self.diagnostics_details.setReadOnly(True); self.diagnostics_details.setMaximumHeight(180); diagnostic_layout.addWidget(self.diagnostics_details); self.diagnostics_details.hide(); details.toggled.connect(self.diagnostics_details.setVisible)
         self.diagnostics_toggle.toggled.connect(self.toggle_diagnostics)
-        row = QHBoxLayout(); self.button(row, 'Install on Another Pico', lambda: self.mode.setCurrentIndex(3)); firmware.addLayout(row); firmware.addStretch()
+        actions, row = self.action_bar(); self.button(row, 'Install on Another Pico', lambda: self.mode.setCurrentIndex(3)); firmware.addWidget(actions); firmware.addStretch()
 
     def toggle_diagnostics(self, visible):
         self.diagnostics_content.setVisible(visible)
         self.diagnostics_toggle.setText('Diagnostics ▾' if visible else 'Diagnostics ▸')
+        self.sync_diagnostics_polling()
+
+    def management_page_changed(self, _index):
+        self.sync_diagnostics_polling()
+        parent = self.parentWidget()
+        while parent is not None:
+            if isinstance(parent, QScrollArea):
+                QTimer.singleShot(0, lambda viewport=parent: viewport.verticalScrollBar().setValue(0))
+                break
+            parent = parent.parentWidget()
+
+    def eventFilter(self, obj, event):
+        if obj is self.pages and event.type() in (QEvent.Type.Show, QEvent.Type.Hide):
+            if event.type() == QEvent.Type.Hide:
+                self.diagnostics_timer.stop()
+            else:
+                QTimer.singleShot(0, self.sync_diagnostics_polling)
+        return super().eventFilter(obj, event)
+
+    def sync_diagnostics_polling(self):
+        visible = (self.active and not self.closing and self.service
+                   and self.pages.isVisible() and self.pages.currentIndex() == 3
+                   and self.diagnostics_toggle.isChecked())
         if visible:
-            self.diagnostics_timer.start()
-            self.poll_diagnostics()
-        else: self.diagnostics_timer.stop()
+            if not self.diagnostics_timer.isActive():
+                self.diagnostics_timer.start()
+                self.poll_diagnostics()
+        else:
+            self.diagnostics_timer.stop()
 
     def render_diagnostics(self, result):
         data = result.get('diagnostics', {})
@@ -560,7 +748,7 @@ class BlueBridgeTab(QWidget):
         self.diagnostics_details.setPlainText(json.dumps({'connections': data.get('connections', []), 'last_failure': data.get('last_failure')}, indent=2))
 
     def poll_diagnostics(self):
-        if not self.service or not self.diagnostics_toggle.isChecked() or self.worker or self.closing: return
+        if not self.service or not self.active or not self.pages.isVisible() or self.pages.currentIndex() != 3 or not self.diagnostics_toggle.isChecked() or self.worker or self.closing: return
         service = self.service
         adapter = service.adapter_id
         def done(result):
@@ -587,17 +775,49 @@ class BlueBridgeTab(QWidget):
         self.run(work, lambda _: self.diagnostics_status.setText('Diagnostics saved'))
 
     def build_installer(self, outer):
-        self.installer = QWidget(); layout = QVBoxLayout(self.installer)
-        label = QLabel('Install / Recover MC BlueBridge\n\nFull requires Pico 2 W (RP2350); Lite requires the original Pico W (RP2040). Hold BOOTSEL while connecting, then select the device below. Chip detection cannot verify the wireless W model; confirm the board before flashing.')
-        label.setWordWrap(True); layout.addWidget(label)
-        self.volumes = QComboBox(); layout.addWidget(self.volumes)
-        self.manual_path = QLabel(); self.manual_path.setWordWrap(True); layout.addWidget(self.manual_path); self.manual_path.hide()
-        row = QHBoxLayout(); self.button(row, 'Select MC BlueBridge UF2', self.select_uf2); self.install_flash_button = self.button(row, 'Flash Selected UF2', lambda: self.flash(False)); self.install_flash_button.setEnabled(False); layout.addLayout(row)
-        self.install_online = QWidget(); row = QHBoxLayout(self.install_online); self.install_latest = QLabel('Online firmware: check for a release, or select a local UF2.'); row.addWidget(self.install_latest, 1); self.install_check_button = self.button(row, 'Check Online Release', self.check_install_release); self.install_check_button.setEnabled(False); self.install_download_button = self.button(row, 'Download & Flash', lambda: self.flash(True)); layout.addWidget(self.install_online); self.install_online.show(); self.install_download_button.setEnabled(False)
-        self.install_progress_label = QLabel('Select a BOOTSEL device and a matching Full or Lite UF2 file.'); self.install_progress_label.setWordWrap(True); layout.addWidget(self.install_progress_label)
-        self.install_progress = QProgressBar(); self.install_progress.hide(); layout.addWidget(self.install_progress)
+        self.installer = QWidget()
+        layout = QVBoxLayout(self.installer)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(8)
+        target = self.compact_card('Install / Recover MC BlueBridge')
+        target_layout = QVBoxLayout(target)
+        target_layout.addWidget(self.hint('Full requires Pico 2 W (RP2350); Lite requires the original Pico W (RP2040). Hold BOOTSEL while connecting, then select the device below. Chip detection cannot verify the wireless W model; confirm the board before flashing.'))
+        self.volumes = self.compact_combo(BlueBridgeComboBox(), 20)
+        target_layout.addWidget(self.volumes)
+        layout.addWidget(target)
+
+        cards = AdaptiveCards(min_card_width=340, max_columns=2, spacing=10)
+        manual = self.compact_card('Manual firmware')
+        manual_layout = QVBoxLayout(manual)
+        self.manual_path = self.hint('')
+        manual_layout.addWidget(self.manual_path); self.manual_path.hide()
+        actions, row = self.action_bar()
+        self.button(row, 'Select MC BlueBridge UF2', self.select_uf2)
+        self.install_flash_button = self.button(row, 'Flash Selected UF2', lambda: self.flash(False))
+        self.install_flash_button.setEnabled(False)
+        manual_layout.addWidget(actions)
+        cards.add_card(manual)
+        self.install_online = self.compact_card('Online firmware')
+        online_layout = QVBoxLayout(self.install_online)
+        self.install_latest = self.hint('Online firmware: check for a release, or select a local UF2.')
+        online_layout.addWidget(self.install_latest)
+        actions, row = self.action_bar()
+        self.install_check_button = self.button(row, 'Check Online Release', self.check_install_release)
+        self.install_check_button.setEnabled(False)
+        self.install_download_button = self.button(row, 'Download & Flash', lambda: self.flash(True))
+        self.install_download_button.setEnabled(False)
+        online_layout.addWidget(actions)
+        cards.add_card(self.install_online)
+        layout.addWidget(cards)
+        self.install_online.show()
+        self.install_progress_label = self.hint('Select a BOOTSEL device and a matching Full or Lite UF2 file.')
+        layout.addWidget(self.install_progress_label)
+        self.install_progress = QProgressBar()
+        self.install_progress.hide()
+        layout.addWidget(self.install_progress)
         self.volumes.currentIndexChanged.connect(self.update_flash_controls)
-        layout.addStretch(); outer.addWidget(self.installer, 1)
+        layout.addStretch()
+        outer.addWidget(self.installer, 1)
 
     def change_mode(self):
         mode = self.mode.currentIndex()
@@ -620,6 +840,7 @@ class BlueBridgeTab(QWidget):
         self.adapters.hide()
         self.profile_data = {}
         self.status_data = {}
+        self.sync_ps3_output_options({})
         self.device_indicator.hide()
         self.reset_online_release()
         self.managed_controller = None
@@ -690,6 +911,7 @@ class BlueBridgeTab(QWidget):
         self.daemon_status.setText(f'Companion Remote · {installed} · {"Running" if status.running else "Stopped"} · Start on boot: {"Enabled" if status.startup_enabled else "Disabled"}')
         if busy: return
         if not status.ready or status.update_available:
+            self.sync_ps3_output_options({})
             self.pages.hide()
             self.message.setText('Install / Update and start Companion Remote to manage MC BlueBridge remotely.')
             if self.service: self.service.close(); self.service = None
@@ -704,6 +926,7 @@ class BlueBridgeTab(QWidget):
         mode = self.mode.currentIndex()
         if mode == 1:
             if self.main_window.is_offline_mode() or not self.main_window.connection.is_connected():
+                self.sync_ps3_output_options({})
                 self.pages.hide(); self.service = None; return
             self.sync_daemon()
         elif mode == 3:
@@ -755,6 +978,7 @@ class BlueBridgeTab(QWidget):
         self.adapters.setCurrentIndex(index if index >= 0 else 0); self.adapters.blockSignals(False)
         self.adapters.setVisible(len(adapters) > 1)
         if not adapters:
+            self.sync_ps3_output_options({})
             self.pages.hide(); self.device_indicator.hide(); self.check_update_button.setEnabled(False); self.download_button.setEnabled(False); self.message.setText('No MC BlueBridge adapter detected. Connect an adapter or choose Install / Recover.')
             self.service.adapter_id = ''
             if self.main_window.is_offline_mode():
@@ -763,6 +987,7 @@ class BlueBridgeTab(QWidget):
         else:
             self.service.adapter_id = self.adapters.currentData()
             if self.service.adapter_id != current:
+                self.sync_ps3_output_options({})
                 self.managed_controller = None
                 self.hide_ds4_tabs()
             self.defer(self.load_all)
@@ -776,6 +1001,7 @@ class BlueBridgeTab(QWidget):
         self.firmware_flash_button.setEnabled(False)
         self.firmware_preview.setText('Choose a local UF2 file to see its version before installing.')
         self.service.adapter_id = self.adapters.currentData() or ''
+        self.sync_ps3_output_options({})
         self.hide_ds4_tabs()
         self.reset_online_release()
         self.managed_controller = None
@@ -811,8 +1037,24 @@ class BlueBridgeTab(QWidget):
             return status, controllers, blocked, profiles, profile, {}
         self.run(work, self.render_all)
 
+    def sync_ps3_output_options(self, status):
+        # Remove the row entirely on older/unknown firmware so it cannot be
+        # chosen even through keyboard navigation. Both lists share the order.
+        available = (bool(status.get('detected')) and supports_ps3_output(status)
+                     and status.get('ps3_output_management', True))
+        for combo in (self.output, self.output_override):
+            index = combo.findData(PS3_OUTPUT_MODE)
+            if available and index < 0:
+                combo.addItem('    ' + OUTPUT_NAMES[PS3_OUTPUT_MODE], PS3_OUTPUT_MODE)
+            elif not available and index >= 0:
+                selected = combo.currentData() == PS3_OUTPUT_MODE
+                combo.removeItem(index)
+                if selected:
+                    combo.setCurrentIndex(-1)
+
     def render_status(self, status):
         self.status_data = status
+        self.sync_ps3_output_options(status)
         self.render_ds4_controls(status)
         if not status.get('detected'):
             self.pages.hide(); self.device_indicator.hide(); self.check_update_button.setEnabled(False); self.download_button.setEnabled(False); self.message.setText(status.get('message', 'Adapter disconnected')); return
@@ -832,6 +1074,7 @@ class BlueBridgeTab(QWidget):
         self.controller_mode_panel.setVisible(bluebridge_feature(status, 'multi_controller_mode') and isinstance(status.get('multi_controller'), bool))
         self.controller_mode.setCurrentIndex(1 if status.get('multi_controller_enabled', multi) else 0)
         self.live_controller.setVisible(multi)
+        self.live_controller_label.setVisible(multi)
         self.live_controller.clear()
         for controller in self.controllers_data.get('controllers', []):
             if controller.get('connected'):
@@ -884,6 +1127,7 @@ class BlueBridgeTab(QWidget):
         self.profile_panel.setTitle(selected.get('name', 'Controller') + ' Profiles')
         self.render_output_override(selected)
         self.render_controller_model(selected)
+        self.profile_settings.setVisible(not self.controller_model_group.isHidden() or not self.output_override_group.isHidden())
         self.profile_state.setText('Connected controller' if selected.get('connected') else 'Paired · Offline — stored settings remain editable')
         self.close_controller_button.setVisible(bool(profile) and self.managed_controller is not None and not selected.get('connected'))
         self.profile_buttons['Activate'].setVisible(bool(selected.get('connected')))
@@ -893,6 +1137,7 @@ class BlueBridgeTab(QWidget):
         if self.online_release.get('available'):
             self.render_firmware_release(self.online_release)
         self.pages.setVisible(bool(status.get('detected')))
+        self.sync_diagnostics_polling()
         self.message.setText('MC BlueBridge connected via ' + ('Remote' if self.service.host else 'USB'))
 
     def render_controller_model(self, controller):
@@ -946,8 +1191,12 @@ class BlueBridgeTab(QWidget):
             self.output_override.setCurrentIndex(self.output_override.findData(saved))
         self.output_override_target, self.output_override_saved = target, saved
         for mode in OUTPUT_NAMES:
-            source = self.output.model().item(self.output.findData(mode))
-            option = self.output_override.model().item(self.output_override.findData(mode))
+            source_index = self.output.findData(mode)
+            option_index = self.output_override.findData(mode)
+            if source_index < 0 or option_index < 0:
+                continue
+            source = self.output.model().item(source_index)
+            option = self.output_override.model().item(option_index)
             option.setEnabled(source.isEnabled())
             option.setText(source.text())
 
@@ -960,8 +1209,10 @@ class BlueBridgeTab(QWidget):
             if self.worker_quiet:
                 self.defer(self.save_output_override)
             return
-        if mode in (5, 7) and not self.confirm('This override applies on the next controller connection. ' + USB_MANAGEMENT_WARNING):
-            return
+        if mode in (5, 7, PS3_OUTPUT_MODE):
+            warning = PS3_MANAGEMENT_WARNING if mode == PS3_OUTPUT_MODE else USB_MANAGEMENT_WARNING
+            if not self.confirm('This override applies on the next controller connection. ' + warning):
+                return
         service, adapter_id, index, controller_id = target
         def save():
             if self.service is not service or service.adapter_id != adapter_id:
@@ -1052,7 +1303,7 @@ class BlueBridgeTab(QWidget):
             'lightbar/palette': 'Adapter palette',
             'lightbar/controller': 'Controller colour',
         }[route])
-        form = QFormLayout(group)
+        form = self.form(group)
         payload = build(form, *data)
         target = self.ds4_selection
         save = QPushButton('Save settings')
@@ -1062,7 +1313,7 @@ class BlueBridgeTab(QWidget):
         self.ds4_forms[route] = (data, payload, payload())
 
     def ds4_choice(self, form, label, items, selected):
-        combo = QComboBox()
+        combo = self.compact_combo(BlueBridgeComboBox(), 14)
         for text, value in items:
             combo.addItem(text, value)
         combo.setCurrentIndex(combo.findData(selected))
@@ -1268,10 +1519,22 @@ class BlueBridgeTab(QWidget):
         self.profile_data = profile
         self.profile_name.setText(profile.get('name', ''))
         self.profile_buttons['Delete'].setEnabled(profile.get('index', 0) != 0)
-        while self.mapping_form.rowCount(): self.mapping_form.removeRow(0)
+        self.mapping_grid.clear_cards()
         self.mapping = {}
-        for i, name in self.physical_buttons():
-            row = QHBoxLayout(); combo = QComboBox()
+        physical = self.physical_buttons()
+        for i, name in physical:
+            mapping_row = QWidget()
+            mapping_row.setObjectName('BlueBridgeSurface')
+            row = QHBoxLayout(mapping_row)
+            row.setContentsMargins(0, 0, 0, 0)
+            source = QLabel(name)
+            source.setWordWrap(True)
+            source.setMinimumWidth(min(self.fontMetrics().horizontalAdvance('M' * 13), max(
+                (self.fontMetrics().horizontalAdvance(label) for _, label in physical), default=0) + 10))
+            source.setSizePolicy(QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Preferred)
+            row.addWidget(source)
+            combo = self.compact_combo(BlueBridgeComboBox(), 12)
+            combo.setAccessibleName(f'{name} mapping')
             for j, label in enumerate(self.labels()[:16]): combo.addItem(label, j)
             if not self.status_data.get('multi_controller') and bluebridge_feature(self.status_data, 'macros'):
                 for j in range(4):
@@ -1284,11 +1547,11 @@ class BlueBridgeTab(QWidget):
             combo.addItem('Disabled', 22)
             values = profile.get('map', [])
             combo.setCurrentIndex(combo.findData(values[i]) if i < len(values) and combo.findData(values[i]) >= 0 else combo.findData(22))
-            self.mapping[i] = combo; row.addWidget(combo)
+            self.mapping[i] = combo; row.addWidget(combo, 1)
             combo.activated.connect(self.sync_macro_from_mapping)
             button = self.button(row, 'Press Button', lambda c=combo: self.capture_input(lambda n: self.capture_destination(c, n)))
             button.setVisible(self.is_selected_live())
-            self.mapping_form.addRow(name, row)
+            self.mapping_grid.add_card(mapping_row)
         caps = self.profiles_data.get('capabilities', {})
         for key, control in self.controls.items():
             value = profile.get(key, False if isinstance(control, QCheckBox) else 0)
@@ -1303,17 +1566,18 @@ class BlueBridgeTab(QWidget):
         self.render_turbo_help()
         self.clear_layout(self.turbo_checks_layout)
         self.turbo_checks = self.output_checks(self.turbo_checks_layout, int(profile.get('turbo_mask', 0)))
-        self.clear_layout(self.macro_layout); self.macros = []
+        self.macro_grid.clear_cards(); self.macros = []
         for m in range(4):
             macro = (profile.get('macros', []) + [{}] * 4)[m]
-            form = QFormLayout(); name = QLineEdit(macro.get('name', '')); name.setMaxLength(15); enabled = QCheckBox(); enabled.setChecked(bool(macro.get('enabled')))
-            form.addRow('Macro ' + str(m + 1), name); form.addRow('Enabled', enabled)
-            assign = QComboBox(); assignment = next((i for i, v in enumerate(profile.get('map', [])) if v == 16 + m), 255); self.button_choices(assign, assignment); form.addRow('Activation button', assign)
+            card = self.compact_card('Macro ' + str(m + 1))
+            form = self.form(card); name = QLineEdit(macro.get('name', '')); name.setMaxLength(15); enabled = QCheckBox(); enabled.setChecked(bool(macro.get('enabled')))
+            form.addRow('Name', name); form.addRow('Enabled', enabled)
+            assign = self.compact_combo(BlueBridgeComboBox(), 12); assignment = next((i for i, v in enumerate(profile.get('map', [])) if v == 16 + m), 255); self.button_choices(assign, assignment); form.addRow('Activation button', assign)
             row = QHBoxLayout(); button = self.button(row, 'Press Button', lambda c=assign: self.capture_input(lambda i: self.assign_macro_capture(c, i))); button.setVisible(self.is_selected_live()); form.addRow(row)
             macro_state = QLabel('Not assigned' if assignment == 255 else 'Activated by ' + self.labels()[assignment]); form.addRow(macro_state)
             assign.currentIndexChanged.connect(lambda _, c=assign, label=macro_state: label.setText('Not assigned' if c.currentData() == 255 else 'Activated by ' + c.currentText()))
             grid = QGridLayout(); checks = self.output_checks(grid, int(macro.get('output_mask', 0))); form.addRow(grid)
-            self.macro_layout.addLayout(form); self.macros.append((name, enabled, assign, checks, assignment))
+            self.macro_grid.add_card(card); self.macros.append((name, enabled, assign, checks, assignment))
             assign.activated.connect(lambda _, slot=m: self.sync_macro_assignment(slot))
             name.textChanged.connect(self.refresh_mapping_options)
             enabled.toggled.connect(self.refresh_mapping_options)
@@ -1359,9 +1623,9 @@ class BlueBridgeTab(QWidget):
             self.blocked_rows.addWidget(QLabel('No Bluetooth devices are blocked.'))
             return
         for device in devices:
-            card = QGroupBox(device.get('name') or 'Bluetooth Device')
+            card = self.compact_card(device.get('name') or 'Bluetooth Device')
             row = QHBoxLayout(card)
-            row.addWidget(QLabel('Bluetooth ID: ' + device.get('id', '-')), 1)
+            row.addWidget(self.hint('Bluetooth ID: ' + device.get('id', '-')), 1)
             self.button(row, 'Unblock', lambda d=device: self.unblock_device(d))
             self.blocked_rows.addWidget(card)
 
@@ -1394,17 +1658,22 @@ class BlueBridgeTab(QWidget):
         controllers = [c for c in self.controllers_data.get('controllers', []) if query in c.get('name', '').lower() or query in c.get('bluetooth_id', '').lower()]
         self.paired_count.setText(str(len(controllers)) + ' paired controller' + ('' if len(controllers) == 1 else 's'))
         naming = self.status_data.get('capabilities', {}).get('controller_rename', False)
+        if not controllers:
+            self.paired_rows.addWidget(self.hint('No controllers match your search.' if query else 'No paired controllers yet. Start pairing from Overview.'))
         for controller in controllers:
             index = controller['index']
-            card = QGroupBox(controller.get('name', 'Controller'))
-            row = QHBoxLayout(card)
+            card = self.compact_card(controller.get('name', 'Controller'))
+            layout = QVBoxLayout(card)
+            layout.setSpacing(6)
             count = controller.get('profiles', 0)
-            row.addWidget(QLabel(('Connected' if controller.get('connected') else 'Offline') + ' · ' + str(count) + ' profile' + ('' if count == 1 else 's') + '\nBluetooth ID: ' + controller.get('bluetooth_id', '-')), 1)
-            self.button(row, 'Manage', lambda i=index: self.manage_controller(i))
+            layout.addWidget(self.hint(('Connected' if controller.get('connected') else 'Offline') + ' · ' + str(count) + ' profile' + ('' if count == 1 else 's') + ' · Bluetooth ID: ' + controller.get('bluetooth_id', '-')))
+            actions, row = self.action_bar()
+            self.button(row, 'Manage', lambda i=index: self.manage_controller(i), primary=True)
             rename = self.button(row, 'Rename', lambda i=index: self.rename_controller(i)); rename.setEnabled(bool(naming))
             reset = self.button(row, 'Reset Name', lambda i=index: self.command('controllers/rename', {'index': i, 'name': ''})); reset.setEnabled(bool(naming and controller.get('custom_name')))
             block = self.button(row, 'Block', lambda c=controller: self.block_controller(c)); block.setEnabled(bool(controller.get('bluetooth_id')) and bool(self.status_data.get('capabilities', {}).get('device_blacklist')))
             self.button(row, 'Forget', lambda i=index: self.forget_controller(i))
+            layout.addWidget(actions)
             self.paired_rows.addWidget(card)
 
     def manage_controller(self, index):
@@ -1464,15 +1733,19 @@ class BlueBridgeTab(QWidget):
         if mode == 6 and not self.confirm('DualSense presents your paired controller as a wired DualSense for compatible computer games and apps. PS5 console support is unavailable. Continue?'):
             self.output.setCurrentIndex(self.output.findData(previous))
             return
-        if mode in (5, 7) and not self.confirm(USB_MANAGEMENT_WARNING):
-            index = self.output.findData(previous)
-            if index >= 0: self.output.setCurrentIndex(index)
-            return
+        if mode in (5, 7, PS3_OUTPUT_MODE):
+            warning = PS3_MANAGEMENT_WARNING if mode == PS3_OUTPUT_MODE else USB_MANAGEMENT_WARNING
+            if not self.confirm(warning):
+                index = self.output.findData(previous)
+                if index >= 0: self.output.setCurrentIndex(index)
+                return
         def done(_):
             self.status_data['output_mode'] = mode
             self.mapping_identity.setVisible(mode == 1)
             self.render_identity()
-            if mode in (5, 7):
+            if mode == PS3_OUTPUT_MODE:
+                self.message.setText('PS3 output selected. USB management is unavailable in this mode. Hold BOOTSEL for 5 seconds to return to MiSTer; overrides are preserved.')
+            elif mode in (5, 7):
                 self.message.setText('Output changed. USB management may disconnect. Hold BOOTSEL for 5 seconds to disconnect controllers and return to MiSTer; overrides are preserved.')
             else:
                 self.message.setText('Output changed. Profile settings are preserved.')
@@ -1665,12 +1938,12 @@ class BlueBridgeTab(QWidget):
         self.profiles_data = profiles
         dialog = QDialog(self); dialog.setWindowTitle('MC BlueBridge Controller Tester'); dialog.resize(650, 450)
         layout = QVBoxLayout(dialog); layout.addWidget(QLabel('Controller input is captured while the tester is open.'))
-        self.tester_view = QComboBox(); self.tester_view.addItem('Raw Input', 'raw')
+        self.tester_view = BlueBridgeComboBox(); self.tester_view.addItem('Raw Input', 'raw')
         if self.status_data.get('capabilities', {}).get('remapped_tester'): self.tester_view.addItem('Remapped Output', 'output')
         layout.addWidget(self.tester_view)
         self.test_buttons = QLabel(); self.test_buttons.setWordWrap(True); layout.addWidget(self.test_buttons)
         self.test_axes = QLabel(); self.test_axes.setWordWrap(True); layout.addWidget(self.test_axes)
-        row = QHBoxLayout(); self.rumble_strength = QComboBox()
+        row = QHBoxLayout(); self.rumble_strength = BlueBridgeComboBox()
         for percent, strength in [(25,64),(50,128),(75,192),(100,255)]: self.rumble_strength.addItem(str(percent) + '%', strength)
         self.rumble_strength.setCurrentIndex(1)
         row.addWidget(self.rumble_strength)
@@ -2010,8 +2283,10 @@ class BlueBridgeTab(QWidget):
         self.mode.model().item(1).setEnabled(not offline)
         self.choice_buttons[0].setEnabled(not offline)
         if self.worker: return
-        if offline and self.mode.currentIndex() in (0, 1) and not self.worker: self.mode.setCurrentIndex(2)
-        elif self.mode.currentIndex() == 1 and not self.main_window.connection.is_connected(): self.pages.hide()
+        if self.mode.currentIndex() == 1 and (offline or not self.main_window.connection.is_connected()):
+            self.pages.hide()
+        if self.active and offline and self.mode.currentIndex() in (0, 1):
+            self.mode.setCurrentIndex(2)
 
     def set_tab_active(self, active):
         self.active = bool(active)
@@ -2022,9 +2297,10 @@ class BlueBridgeTab(QWidget):
             self.tester.close()
         elif self.capture_callback:
             self.cancel_capture()
+        self.sync_diagnostics_polling()
 
     def shutdown(self):
-        self.closing = True; self.timer.stop(); self.capture_timer.stop()
+        self.closing = True; self.timer.stop(); self.capture_timer.stop(); self.diagnostics_timer.stop()
         if self.worker: self.worker.wait()
         if self.service:
             try: self.service.api('capture/stop', {})

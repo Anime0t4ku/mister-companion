@@ -3,7 +3,7 @@ from PyQt6.QtGui import QPalette
 from PyQt6.QtWidgets import QHBoxLayout, QLabel, QWidget
 
 
-TAB_HEADER_ICON_SIZE = 19
+TAB_HEADER_ICON_SIZE = 20
 
 
 def create_tab_header(main_window, text: str, icon_name: str) -> QWidget:
@@ -13,7 +13,7 @@ def create_tab_header(main_window, text: str, icon_name: str) -> QWidget:
 
     layout = QHBoxLayout(header)
     layout.setContentsMargins(0, 0, 0, 0)
-    layout.setSpacing(7)
+    layout.setSpacing(9)
 
     icon_label = QLabel()
     icon_label.setObjectName("TabPageHeaderIcon")
@@ -25,7 +25,7 @@ def create_tab_header(main_window, text: str, icon_name: str) -> QWidget:
 
     title_label = QLabel(text)
     title_label.setObjectName("TabPageHeaderTitle")
-    title_label.setStyleSheet("font-weight: 700; font-size: 19px; background: transparent;")
+    title_label.setStyleSheet("background: transparent;")
     title_label.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
 
     color = title_label.palette().color(QPalette.ColorRole.WindowText).name()
