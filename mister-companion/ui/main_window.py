@@ -1046,7 +1046,7 @@ class MainWindow(QMainWindow):
             return
         # Do not destroy QThreads (or interrupt installs/SD writes) on exit.
         guarded_workers = {
-            "install_center_tab": ("load_worker", "task_worker", "item_status_worker"),
+            "install_center_tab": ("load_worker", "thumbnail_worker", "task_worker", "item_status_worker"),
             "flash_tab": ("current_worker", "status_worker"),
             "misterzine_tab": ("refresh_worker",),
             "mister_settings_tab": ("refresh_worker", "font_worker", "soft_reboot_worker"),
@@ -1056,6 +1056,9 @@ class MainWindow(QMainWindow):
             "app_settings_tab": ("cloud_worker", "mc_updater_check_worker"),
             "tools_tab": ("worker", "drive_scan_worker"),
         }
+        thumbnail_worker = getattr(getattr(self, "install_center_tab", None), "thumbnail_worker", None)
+        if isinstance(thumbnail_worker, QThread) and thumbnail_worker.isRunning():
+            thumbnail_worker.requestInterruption()
         active = []
         for name, attributes in guarded_workers.items():
             page = getattr(self, name, None)
@@ -1592,6 +1595,12 @@ class MainWindow(QMainWindow):
             self.flash_tab.refresh_status(force=force)
             return
 
+        # Catalog browsing also works with no SSH connection or offline SD selected.
+        # This is the single activation refresh entry point for Install Center.
+        if hasattr(self, "install_center_tab") and current_widget is self.install_center_tab:
+            self.install_center_tab.refresh_status(lightweight=True)
+            return
+
         if self.is_offline_mode():
             if hasattr(self, "mister_settings_tab") and current_widget is self.mister_settings_tab:
                 self.mister_settings_tab.refresh_tab_contents()
@@ -1602,13 +1611,6 @@ class MainWindow(QMainWindow):
                 return
 
             if force:
-                if hasattr(self, "install_center_tab") and current_widget is self.install_center_tab:
-                    self.install_center_tab.refresh_status()
-                    return
-
-
-
-
                 if hasattr(self, "zapscraper_tab") and current_widget is self.zapscraper_tab:
                     self.zapscraper_tab.refresh_status()
                     return
@@ -1625,11 +1627,6 @@ class MainWindow(QMainWindow):
         if hasattr(self, "device_tab") and current_widget is self.device_tab:
             self.device_tab.refresh_info()
             return
-
-        if hasattr(self, "install_center_tab") and current_widget is self.install_center_tab:
-            self.install_center_tab.refresh_status()
-            return
-
 
         if hasattr(self, "zapscripts_tab") and current_widget is self.zapscripts_tab:
             self.zapscripts_tab.refresh_status()

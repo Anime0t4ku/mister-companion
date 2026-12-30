@@ -257,77 +257,93 @@ def read_url_bytes(url, timeout=15, force_reload=False):
     return hub.download_bytes(final_url, limit=16*1024*1024, timeout=timeout)
 
 
-def download_thumbnail_bytes(catalog, force_reload=False):
+def thumbnail_catalog_key(catalog):
+    return tuple(sorted(
+        (item["id"], tuple(thumbnail_candidates(catalog, item)))
+        for item in catalog.get("items", []) if item.get("id")
+    ))
+
+
+def download_thumbnail_bytes(catalog, force_reload=False, interrupted=None):
     image_bytes = {}
     url_cache = {}
 
     for item in catalog.get("items", []):
+        if interrupted is not None and interrupted():
+            break
         item_id = item.get("id")
         if not item_id:
             continue
 
         for candidate in thumbnail_candidates(catalog, item):
+            if interrupted is not None and interrupted():
+                break
             local_data = local_asset_bytes(candidate)
             if local_data:
                 image_bytes[item_id] = local_data
                 break
 
             cache_path = thumbnail_cache_path(item_id, candidate)
-            url = resolve_hub_asset_url(candidate)
-            if not url:
-                continue
+            cached_data = None
             try:
-                cache_key = url if not force_reload else f"{url}::{int(time.time())}"
-                if cache_key not in url_cache:
-                    url_cache[cache_key] = read_url_bytes(url, force_reload=force_reload)
+                if cache_path.is_file():
+                    cached_data = cache_path.read_bytes()
+            except OSError:
+                pass
+            if cached_data and not force_reload:
+                image_bytes[item_id] = cached_data
+                break
 
-                data = url_cache.get(cache_key)
+            url = resolve_hub_asset_url(candidate)
+            if url:
+                # Deduplicate both successful and failed requests in this pass.
+                if url not in url_cache:
+                    try:
+                        url_cache[url] = read_url_bytes(url, force_reload=force_reload)
+                    except Exception:
+                        url_cache[url] = None
+                data = url_cache[url]
                 if data:
                     try:
                         cache_path.parent.mkdir(parents=True, exist_ok=True)
                         cache_path.write_bytes(data)
-                    except Exception:
+                    except OSError:
                         pass
                     image_bytes[item_id] = data
                     break
-            except Exception:
-                try:
-                    if cache_path.exists() and cache_path.is_file():
-                        data = cache_path.read_bytes()
-                        if data:
-                            image_bytes[item_id] = data
-                            break
-                except Exception:
-                    pass
-                continue
+            if cached_data:
+                image_bytes[item_id] = cached_data
+                break
 
     return image_bytes
 
+
 class InstallCenterLoadWorker(QThread):
+    """Load the catalog only when needed and check installation/update status."""
     result = pyqtSignal(object)
     error = pyqtSignal(str)
     progress = pyqtSignal(str)
     downloader_update_required = pyqtSignal()
 
-    def __init__(self, main_window, check_latest=False, force_images=False, skip_image_download=False):
+    def __init__(self, context, catalog=None, check_latest=False):
         super().__init__()
-        self.main_window = main_window
+        self.context = context
+        self.catalog = catalog
         self.check_latest = check_latest
-        self.force_images = force_images
-        self.skip_image_download = skip_image_download
 
     def run(self):
         try:
-            catalog = load_catalog()
-            context = build_context(self.main_window)
-            statuses = check_all_status(catalog, context, check_latest=self.check_latest, log=self.progress.emit if self.check_latest else None)
-            cached_image_bytes = read_cached_thumbnail_bytes(catalog)
-            if self.skip_image_download:
-                self.result.emit({"catalog": catalog, "statuses": statuses, "image_bytes": cached_image_bytes, "check_latest": self.check_latest, "images_loading": False, "skip_image_download": True})
-                return
-            self.result.emit({"catalog": catalog, "statuses": statuses, "image_bytes": cached_image_bytes, "check_latest": self.check_latest, "images_loading": True, "skip_image_download": False})
-            image_bytes = download_thumbnail_bytes(catalog, force_reload=self.force_images)
-            self.result.emit({"catalog": catalog, "statuses": statuses, "image_bytes": image_bytes, "check_latest": self.check_latest, "images_loading": False, "skip_image_download": False})
+            catalog_reloaded = self.catalog is None
+            catalog = load_catalog() if catalog_reloaded else self.catalog
+            statuses = check_all_status(catalog, self.context, check_latest=self.check_latest,
+                                        log=self.progress.emit if self.check_latest else None)
+            self.result.emit({
+                "catalog": catalog,
+                "catalog_reloaded": catalog_reloaded,
+                "statuses": statuses,
+                "image_bytes": read_cached_thumbnail_bytes(catalog) if catalog_reloaded else None,
+                "check_latest": self.check_latest,
+            })
         except DownloaderCommandError as e:
             if e.unsupported:
                 self.downloader_update_required.emit()
@@ -335,6 +351,29 @@ class InstallCenterLoadWorker(QThread):
                 self.error.emit(f"{e}\n\n{traceback.format_exc()}")
         except Exception as e:
             self.error.emit(f"{e}\n\n{traceback.format_exc()}")
+
+
+class InstallCenterThumbnailWorker(QThread):
+    """Independent, cache-first image loading; never owns the update buttons."""
+    result = pyqtSignal(object)
+
+    def __init__(self, catalog, key, force_images=False):
+        super().__init__()
+        self.catalog = catalog
+        self.key = key
+        self.force_images = force_images
+
+    def run(self):
+        try:
+            images = download_thumbnail_bytes(
+                self.catalog, force_reload=self.force_images,
+                interrupted=self.isInterruptionRequested,
+            )
+        except Exception:
+            # Image/cache failures must not abort Qt or invalidate entry statuses.
+            images = {}
+        if not self.isInterruptionRequested():
+            self.result.emit((self.key, images))
 
 
 class InstallCenterItemStatusWorker(QThread):
@@ -1512,6 +1551,8 @@ class InstallCenterUpdatesDialog(QDialog):
 
 
 class InstallCenterTab(QWidget):
+    CATALOG_REFRESH_INTERVAL = 300  # Refresh on the next visit after five minutes.
+
     BASE_STATUS_FILTERS = [
         ("all", "All"),
         ("installed", "Installed"),
@@ -1539,6 +1580,17 @@ class InstallCenterTab(QWidget):
         self.current_item_id = ""
         self.hovered_item_id = ""
         self.load_worker = None
+        self.thumbnail_worker = None
+        self._catalog_loaded = False
+        self._catalog_loaded_at = 0.0
+        self._load_context_key = None
+        self._load_force_images = False
+        self._pending_status_refresh = False
+        self._pending_force_images = False
+        self._thumbnail_catalog_key = ()
+        self._thumbnail_completed_key = None
+        self._pending_thumbnail_refresh = None
+        self._show_updates_after_finish = False
         self.task_worker = None
         self.item_status_worker = None
         self.active_details_dialog = None
@@ -1681,14 +1733,12 @@ class InstallCenterTab(QWidget):
         self.output.setVisible(False)
         main_layout.addWidget(self.output)
         self.global_check_in_progress = False
-        self._pending_status_refresh = False
 
     def showEvent(self, event):
         super().showEvent(event)
-        if not self.catalog.get("items"):
-            if self.load_worker is None:
-                self.refresh_status(lightweight=True)
-        else:
+        # MainWindow owns activation refreshes (including the first visit).
+        # A showEvent may also happen when restoring the window; do not scan again.
+        if self.catalog.get("items"):
             QTimer.singleShot(0, self.populate_items)
 
     def is_offline_mode(self):
@@ -1700,37 +1750,62 @@ class InstallCenterTab(QWidget):
             return "Offline Mode" if root else "Offline Mode, no SD selected"
         return "Online Mode" if self.connection.is_connected() else "Online Mode, not connected"
 
+    def context_key(self, context):
+        if context.offline:
+            return ("offline", context.sd_root)
+        connected = bool(context.connection and context.connection.is_connected())
+        return ("online", connected, getattr(context.connection, "host", "") if connected else "",
+                getattr(context.connection, "client", None) if connected else None)
+
+    def catalog_for_check(self, reload_catalog=False):
+        if reload_catalog or not self._catalog_loaded:
+            return None
+        return self.catalog
+
+    def catalog_is_due(self):
+        return not self._catalog_loaded or time.monotonic() - self._catalog_loaded_at >= self.CATALOG_REFRESH_INTERVAL
+
     def refresh_status(self, lightweight=False, force_images=False):
-        if self.load_worker is not None and self.load_worker.isRunning():
-            # Do not lose a post-install/mode-change status refresh simply because
-            # the previous load is still finishing.
-            self._pending_status_refresh = True
+        if getattr(self.main_window, "_closing", False):
+            return
+        context = build_context(self.main_window)
+        key = self.context_key(context)
+        if self.load_worker is not None or self.task_worker is not None:
+            # Tab navigation is idempotent while scanning the same target.
+            # Only actual changes (install/configuration/context/manual reload)
+            # are allowed to request one follow-up scan.
+            if not lightweight or force_images or key != self._load_context_key:
+                self._pending_status_refresh = True
+                self._pending_force_images |= force_images
             return
 
+        force_images = force_images or self._pending_force_images
         self._pending_status_refresh = False
+        self._pending_force_images = False
+        self._load_context_key = key
+        self._load_force_images = force_images
+        self._show_updates_after_finish = False
         self.status_label.setText("Loading Install Center in the background...")
         self.status_label.setStyleSheet("color: #1e88e5; font-weight: bold;")
         self.refresh_button.setEnabled(False)
         self.global_check_button.setEnabled(False)
 
-        # In offline mode the install-state scan is the important part. Reuse cached
-        # thumbnails so image networking cannot keep the status worker alive after
-        # the SD-card state has already been determined.
-        self.load_worker = InstallCenterLoadWorker(
-            self.main_window,
-            check_latest=False,
-            force_images=force_images,
-            skip_image_download=self.is_offline_mode(),
-        )
+        reload_catalog = force_images or (lightweight and self.catalog_is_due())
+        self.load_worker = InstallCenterLoadWorker(context, catalog=self.catalog_for_check(reload_catalog))
         self.load_worker.result.connect(self.on_load_result)
         self.load_worker.error.connect(self.on_load_error)
         self.load_worker.finished.connect(self.on_load_finished)
+        self.load_worker.finished.connect(self.load_worker.deleteLater)
         self.load_worker.start()
 
     def global_check_for_updates(self):
-        if self.load_worker is not None and self.load_worker.isRunning():
+        if self.load_worker is not None or self.task_worker is not None:
             return
 
+        context = build_context(self.main_window)
+        self._load_context_key = self.context_key(context)
+        self._load_force_images = False
+        self._show_updates_after_finish = False
         self.status_label.setText("Checking every Install Center entry for updates...")
         self.status_label.setStyleSheet("color: #1e88e5; font-weight: bold;")
         self.refresh_button.setEnabled(False)
@@ -1744,12 +1819,15 @@ class InstallCenterTab(QWidget):
         self.output.setVisible(True)
         self.output.clear()
         self.output.append("Checking for updates...\n")
-        self.load_worker = InstallCenterLoadWorker(self.main_window, check_latest=True, force_images=False, skip_image_download=True)
+        self.load_worker = InstallCenterLoadWorker(
+            context, catalog=self.catalog_for_check(self.catalog_is_due()), check_latest=True
+        )
         self.load_worker.result.connect(self.on_load_result)
         self.load_worker.error.connect(self.on_load_error)
         self.load_worker.downloader_update_required.connect(self.on_downloader_check_unsupported)
         self.load_worker.progress.connect(self.output.append)
         self.load_worker.finished.connect(self.on_load_finished)
+        self.load_worker.finished.connect(self.load_worker.deleteLater)
         self.load_worker.start()
 
     def on_downloader_check_unsupported(self):
@@ -1765,16 +1843,26 @@ class InstallCenterTab(QWidget):
         self.status_label.setText(f"Checking Install Center entries for updates... {minutes:02d}:{seconds:02d}")
 
     def on_load_result(self, payload):
+        if self._load_context_key != self.context_key(build_context(self.main_window)):
+            # An SSH reconnect or SD-card switch invalidates the old status snapshot.
+            self._pending_status_refresh = True
+            self._pending_force_images |= self._load_force_images
+            return
+
         self.catalog = payload.get("catalog") or {"categories": [], "items": []}
+        if payload.get("catalog_reloaded"):
+            self._catalog_loaded = True
+            self._catalog_loaded_at = time.monotonic()
         self.statuses = payload.get("statuses") or {}
-        incoming_images = payload.get("image_bytes") or {}
-        if payload.get("skip_image_download"):
-            if incoming_images:
-                merged_images = dict(self.thumbnail_bytes)
-                merged_images.update(incoming_images)
-                self.thumbnail_bytes = merged_images
-        elif incoming_images or not payload.get("images_loading"):
-            self.thumbnail_bytes = incoming_images
+        key = thumbnail_catalog_key(self.catalog)
+        incoming_images = payload.get("image_bytes")
+        if key != self._thumbnail_catalog_key:
+            self._thumbnail_catalog_key = key
+            self.thumbnail_bytes = dict(incoming_images or {})
+        elif incoming_images is not None:
+            # A concurrent image worker may already have supplied newer images.
+            self.thumbnail_bytes = {**incoming_images, **self.thumbnail_bytes}
+
         update_count = sum(1 for status in self.statuses.values() if status.get("update_available"))
         self.update_filter_available = bool(payload.get("check_latest") and update_count)
         self.rebuild_status_filter()
@@ -1786,30 +1874,80 @@ class InstallCenterTab(QWidget):
             except Exception:
                 pass
 
+        # No image network requests hold the status worker or the update button.
+        # Offline mode remains cache-only, as in the previous version.
+        self.request_thumbnail_refresh(force_images=self._load_force_images)
+
         item_count = len(self.catalog.get("items", []))
         visible_count = self.item_list.count()
-        if payload.get("images_loading"):
-            self.status_label.setText(f"Showing {visible_count}/{item_count} item(s). Refreshing images..." if item_count else "Loading Install Center images...")
-            self.status_label.setStyleSheet("color: gray;")
-            return
-
         if payload.get("check_latest") and update_count:
             self.status_label.setText(f"{update_count} update(s) available.")
             self.status_label.setStyleSheet("color: #00aa00; font-weight: bold;")
-            self.open_updates_dialog()
+            self._show_updates_after_finish = True
         elif payload.get("check_latest"):
             self.status_label.setText("No updates available.")
             self.status_label.setStyleSheet("color: #00aa00; font-weight: bold;")
         else:
-            self.status_label.setText(f"Showing {visible_count}/{item_count} item(s)." if item_count else "No Install Center entries found.")
+            suffix = " Refreshing images..." if self.thumbnail_worker is not None else ""
+            self.status_label.setText(f"Showing {visible_count}/{item_count} item(s).{suffix}" if item_count else "No Install Center entries found.")
             self.status_label.setStyleSheet("color: gray;")
 
-    def on_load_error(self, message):
-        self.catalog = {"categories": [], "items": []}
-        self.statuses = {}
-        self.thumbnail_bytes = {}
+    def request_thumbnail_refresh(self, force_images=False):
+        if self.is_offline_mode() or not self._thumbnail_catalog_key or getattr(self.main_window, "_closing", False):
+            self._pending_thumbnail_refresh = None
+            return
+        key = self._thumbnail_catalog_key
+        if self.thumbnail_worker is not None:
+            if force_images or key != self.thumbnail_worker.key:
+                pending = self._pending_thumbnail_refresh
+                self._pending_thumbnail_refresh = (key, force_images or bool(pending and pending[0] == key and pending[1]))
+            return
+        if not force_images and key == self._thumbnail_completed_key:
+            return
+
+        self.thumbnail_worker = InstallCenterThumbnailWorker(self.catalog, key, force_images)
+        self.thumbnail_worker.result.connect(self.on_thumbnail_result)
+        self.thumbnail_worker.finished.connect(self.on_thumbnail_finished)
+        self.thumbnail_worker.finished.connect(self.thumbnail_worker.deleteLater)
+        self.thumbnail_worker.start()
+
+    def on_thumbnail_result(self, payload):
+        key, images = payload
+        if key != self._thumbnail_catalog_key:
+            return
+        self._thumbnail_completed_key = key
+        self.thumbnail_bytes.update(images)
+        previous_text = self.status_label.text()
+        previous_style = self.status_label.styleSheet()
         self.populate_items()
-        self.status_label.setText("Install Center could not be loaded from GitHub.")
+        self.status_label.setText(previous_text)
+        self.status_label.setStyleSheet(previous_style)
+        dialog = self.active_details_dialog
+        if dialog is not None and dialog.isVisible():
+            try:
+                pixmap = self.pixmap_for_item(dialog.item.get("id"), 170, 120)
+                if not pixmap.isNull():
+                    dialog.image_label.setPixmap(pixmap)
+            except Exception:
+                pass
+
+    def on_thumbnail_finished(self):
+        worker = self.thumbnail_worker
+        self.thumbnail_worker = None
+        pending = self._pending_thumbnail_refresh
+        self._pending_thumbnail_refresh = None
+        if getattr(self.main_window, "_closing", False) or self.is_offline_mode():
+            return
+        if pending and pending[0] == self._thumbnail_catalog_key:
+            self.request_thumbnail_refresh(force_images=pending[1])
+        elif worker is not None and worker.key != self._thumbnail_catalog_key:
+            self.request_thumbnail_refresh()
+        if self.load_worker is None and self.task_worker is None and self.status_label.text().endswith("Refreshing images..."):
+            self.update_count_status()
+
+    def on_load_error(self, message):
+        # Keep the last working catalog/images when a status check fails.
+        self.status_label.setText("Install Center could not be refreshed.")
         self.status_label.setStyleSheet("color: #cc0000; font-weight: bold;")
 
     def on_load_finished(self):
@@ -1823,12 +1961,24 @@ class InstallCenterTab(QWidget):
             self.output.clear()
             self.global_check_in_progress = False
         self.load_worker = None
+        changed_context = self._load_context_key != self.context_key(build_context(self.main_window))
+        if changed_context:
+            self._pending_status_refresh = True
+            self._pending_force_images |= self._load_force_images
+        if getattr(self.main_window, "_closing", False):
+            return
+        if self.task_worker is not None:
+            return
+        if self._pending_status_refresh:
+            self.refresh_status()
+            return
         self.refresh_button.setEnabled(True)
         self.global_check_button.setEnabled(True)
-        if self._pending_status_refresh:
-            self._pending_status_refresh = False
-            QTimer.singleShot(0, lambda: self.refresh_status(lightweight=True))
-
+        if self.thumbnail_worker is None and self.status_label.text().endswith("Refreshing images..."):
+            self.update_count_status()
+        if self._show_updates_after_finish and not changed_context:
+            self._show_updates_after_finish = False
+            self.open_updates_dialog()
 
     def rebuild_status_filter(self):
         current = self.status_filter.currentData() if hasattr(self, "status_filter") else "all"
@@ -2131,8 +2281,12 @@ class InstallCenterTab(QWidget):
     def update_count_status(self):
         item_count = len(self.catalog.get("items", []))
         visible_count = self.item_list.count()
-        if item_count and self.load_worker is None:
-            self.status_label.setText(f"Showing {visible_count}/{item_count} item(s).")
+        if item_count and self.load_worker is None and self.task_worker is None:
+            if self.thumbnail_worker is not None:
+                suffix = " Refreshing images..."
+            else:
+                suffix = ""
+            self.status_label.setText(f"Showing {visible_count}/{item_count} item(s).{suffix}")
             self.status_label.setStyleSheet("color: gray;")
 
     def item_by_id(self, item_id):
@@ -2496,7 +2650,7 @@ class InstallCenterTab(QWidget):
         return ready, {"state": state, "status_text": reason, "installed": False, "update_available": False}
 
     def apply_unavailable_state(self):
-        if self.load_worker is not None and self.load_worker.isRunning():
+        if self.load_worker is not None or self.task_worker is not None:
             return
 
         ready, status = self.unavailable_state()
