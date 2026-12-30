@@ -26,16 +26,16 @@ jobs:
       matrix:
         include:
           - arch: x86_64
-            runner: windows-latest
+            runner: windows-2025
           - arch: ARM64
             runner: windows-11-arm
 
     steps:
       - name: Checkout Repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: "3.12"
 
@@ -166,7 +166,7 @@ jobs:
             -Force
 
       - name: Upload Windows Artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: MiSTer-Companion-Windows-${{ matrix.arch }}
           path: MiSTer-Companion-Windows-${{ matrix.arch }}.zip
@@ -190,10 +190,10 @@ jobs:
 
     steps:
       - name: Checkout Repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: "3.12"
 
@@ -368,7 +368,7 @@ jobs:
             AppDir "../MiSTer-Companion-Linux-${{ matrix.arch }}.AppImage"
 
       - name: Upload Linux Artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: MiSTer-Companion-Linux-${{ matrix.arch }}
           path: |
@@ -394,10 +394,10 @@ jobs:
 
     steps:
       - name: Checkout Repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: "3.12"
 
@@ -661,7 +661,7 @@ jobs:
           xcrun stapler validate "dist/MiSTer-Companion-macOS-${{ matrix.package_arch }}.dmg"
 
       - name: Upload macOS Artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: MiSTer-Companion-macOS-${{ matrix.package_arch }}
           path: mister-companion/dist/MiSTer-Companion-macOS-${{ matrix.package_arch }}.dmg
@@ -672,7 +672,7 @@ jobs:
   # ============================================================
   release:
     name: Create / Update Pre-release
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     needs:
       - build-windows
       - build-linux
@@ -681,12 +681,12 @@ jobs:
 
     steps:
       - name: Checkout Repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
       - name: Download Artifacts
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           path: release-assets
           merge-multiple: true
